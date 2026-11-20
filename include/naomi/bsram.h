@@ -22,6 +22,7 @@
 #define NAOMI_BSRAM_VALID                   1
 #define NAOMI_BSRAM_CREDITS_OFF             0x0010
 #define NAOMI_BSRAM_GAME_OFF                0x01F8
+#define NAOMI_BSRAM_GAME_LEN                (NAOMI_BSRAM_SIZE - NAOMI_BSRAM_GAME_OFF)
 
 /** \brief  Read bytes from backup RAM. */
 int naomi_bsram_read(uint32_t offset, void *buf, size_t len);
