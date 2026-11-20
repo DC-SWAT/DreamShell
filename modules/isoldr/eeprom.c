@@ -164,28 +164,6 @@ static void naomi_bsram_make_path(const char *game_id, char *path, size_t path_s
 	snprintf(path, path_size, "%s/firmware/bsram/%.4s.bin", getenv("HOME"), game_id);
 }
 
-static bool naomi_eeprom_save_file(const char *game_id, const uint8_t *eeprom) {
-	char path[NAME_MAX];
-	file_t fd;
-
-	naomi_eeprom_make_path(game_id, path, sizeof(path));
-	fd = fs_open(path, O_CREAT | O_TRUNC | O_WRONLY);
-	if(fd == FILEHND_INVALID) {
-		ds_printf("DS_WARNING: Can't save EEPROM to %s\n", path);
-		return false;
-	}
-
-	if(fs_write(fd, eeprom, MIE_EEPROM_SIZE) != MIE_EEPROM_SIZE) {
-		fs_close(fd);
-		ds_printf("DS_WARNING: EEPROM write failed for %s\n", path);
-		return false;
-	}
-
-	fs_close(fd);
-	ds_printf("DS_OK: Saved EEPROM for %.4s\n", game_id);
-	return true;
-}
-
 static bool naomi_eeprom_load_file(const char *game_id, uint8_t *eeprom) {
 	char path[NAME_MAX];
 	file_t fd;
@@ -208,6 +186,35 @@ static bool naomi_eeprom_load_file(const char *game_id, uint8_t *eeprom) {
 		return false;
 	}
 
+	return true;
+}
+
+static bool naomi_eeprom_save_file(const char *game_id, const uint8_t *eeprom) {
+	char path[NAME_MAX];
+	uint8_t stored[MIE_EEPROM_SIZE];
+	file_t fd;
+
+	if(naomi_eeprom_load_file(game_id, stored)
+			&& !memcmp(stored, eeprom, sizeof(stored))) {
+		ds_printf("DS_OK: EEPROM unchanged for %.4s\n", game_id);
+		return true;
+	}
+
+	naomi_eeprom_make_path(game_id, path, sizeof(path));
+	fd = fs_open(path, O_CREAT | O_TRUNC | O_WRONLY);
+	if(fd == FILEHND_INVALID) {
+		ds_printf("DS_WARNING: Can't save EEPROM to %s\n", path);
+		return false;
+	}
+
+	if(fs_write(fd, eeprom, MIE_EEPROM_SIZE) != MIE_EEPROM_SIZE) {
+		fs_close(fd);
+		ds_printf("DS_WARNING: EEPROM write failed for %s\n", path);
+		return false;
+	}
+
+	fs_close(fd);
+	ds_printf("DS_OK: Saved EEPROM for %.4s\n", game_id);
 	return true;
 }
 
