@@ -9,6 +9,8 @@
 
 #include <stdint.h>
 
+#include "layout.h"
+
 #define MAPLE_BASE          0x7000
 #define MAPLE_CTRL          (*(volatile uint8_t *)(MAPLE_BASE + 0))
 #define MAPLE_STAT          (*(volatile uint8_t *)(MAPLE_BASE + 1))
@@ -46,6 +48,8 @@
 #define MAPLE_IO_PAD        0x51
 #define MAPLE_IO_PAD_ACK    0x52
 #define MAPLE_IO_PAD_MAP    0x53
+#define MAPLE_IO_JVS_MAP    0x55
+#define MAPLE_IO_JVS_MAP_ACK 0x56
 
 #define MAPLE_RESP_DEVINFO  0x05
 #define MAPLE_RESP_ALLINFO  0x06
@@ -74,19 +78,15 @@
 #define IRQ_ENABLE_JVS      0x08
 #define IRQ_ENABLE_SERIAL   0x20
 #define IRQ_LEVEL_MAPLE     2
-#define IRQ_VECTOR_PAGE     0x9F
-#define IRQ_VECTORS         0x9FF2
-#define IRQ_VECTOR_BYTES    14
+#define JVS_MAP_PAY_OFF     1
+#define JVS_MAP_PAY_DATA    2
 
 #define GPIO_DIR_RUN        0x77
 #define GPIO_OUT_MASK       0x0F
 #define PORT40_OFF          0x00
 #define PORT40_ON           0x0F
 
-#define NODE_BASE           0xC000
-#define NODE_STRIDE         0x100
-#define NODE_SLOTS          0x20
-#define JVS_NODE_MASK       0x1F
+#define JVS_NODE_MASK       (MIE_NODE_SLOTS - 1)
 
 #define EEPROM_SIZE         128
 #define SERIAL_BUF          0x400
@@ -106,6 +106,7 @@
 #define UART_LSR_TEMT       0x40
 #define JVS_TX_OK           0x00
 #define JVS_CMD_SWINP       0x20
+#define JVS_CMD_COININP     0x21
 #define JVS_CMD_ANLINP      0x22
 #define JVS_STATUS_OK       0x01
 #define JVS_REPORT_OK       0x01
@@ -229,9 +230,6 @@
 #define JVS_REPLY_SUB       0x18
 #define JVS_BATCH_SUB       0x26
 #define JVS_SIDE_SUB        0x38
-#define MACRO_BASE          0xAC00
-#define SIDE_BASE           0xB100
-#define SAVED_BASE          0xAA00
 #define MACRO_INDEX_MAX     0x20
 #define MACRO_COPY_MAX      0x11
 #define SIDE_COPY_MAX       0x1A

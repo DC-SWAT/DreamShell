@@ -3,6 +3,7 @@
 ; (c)2026 SWAT <http://www.dc-swat.ru>
 
 .module crt0
+.include "layout.inc"
 .globl init
 .globl _mie_start
 .globl _mie_di
@@ -12,6 +13,7 @@
 .globl _maple_on_irq
 .globl _jvs_on_irq
 .globl _serial_on_irq
+.globl _mie_stay
 .globl s__DATA
 .globl l__DATA
 .globl s__INITIALIZED
@@ -23,11 +25,11 @@
 init:
     ld sp, #0x0000
     call gsinit
-    ld a, #0x9f
+    ld a, #MIE_IRQ_PAGE
     ld i, a
     im 2
     call _mie_start
-    jp _mie_rom
+    call _mie_stay
 
 gsinit:
     ld bc, #l__INITIALIZER

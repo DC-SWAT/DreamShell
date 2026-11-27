@@ -3,6 +3,7 @@
 ; (c)2026 SWAT <http://www.dc-swat.ru>
 
 .module ram
+.include "layout.inc"
 .area _CODE
 
 .globl _reply_buf
@@ -27,24 +28,24 @@
 .globl _serial_buf_c
 .globl _selftest_byte
 
-_reply_buf = 0xA200
-_jvs_state = 0xA480
-_jvs_node_id = 0xA482
-_jvs_mark = 0xA484
-_jvs_saved = 0xA4B0
-_active_flag = 0xA4C8
-_pkt_flag = 0xA4CE
-_rumble_fx = 0xA4D0
-_rumble_seq = 0xA4D4
-_jvs_frame = 0xA800
-_eeprom_buf = 0xB200
-_eeprom_wr = 0xB300
-_serial_state = 0xB411
-_serial_mark = 0xB410
-_serial_latch = 0xB412
-_serial_pos = 0xB440
-_serial_ptr = 0xB442
-_serial_limit = 0xB444
-_serial_buf_b = 0xB800
-_serial_buf_c = 0xBC00
-_selftest_byte = 0xF000
+_reply_buf = MIE_REPLY
+_jvs_state = MIE_JVS_STATE
+_jvs_node_id = MIE_JVS_NODE
+_jvs_mark = MIE_JVS_MARK
+_jvs_saved = MIE_JVS_SAVED
+_active_flag = MIE_ACTIVE
+_pkt_flag = MIE_PKT
+_rumble_fx = MIE_RUMBLE_FX
+_rumble_seq = MIE_RUMBLE_SEQ
+_jvs_frame = MIE_JVS_FRAME
+_eeprom_buf = MIE_EEPROM
+_eeprom_wr = MIE_EEPROM_WR
+_serial_state = MIE_SERIAL_STATE
+_serial_mark = MIE_SERIAL_MARK
+_serial_latch = MIE_SERIAL_LATCH
+_serial_pos = MIE_SERIAL_POS
+_serial_ptr = MIE_SERIAL_PTR
+_serial_limit = MIE_SERIAL_LIMIT
+_serial_buf_b = MIE_SERIAL_B
+_serial_buf_c = MIE_SERIAL_C
+_selftest_byte = MIE_SELFTEST
