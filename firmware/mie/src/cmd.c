@@ -11,6 +11,7 @@
 #include "jvs.h"
 #include "serial.h"
 #include "pad.h"
+#include "jvs_map.h"
 
 static const uint8_t version_pkt0[VERSION_FRAME] = {
     0x83, 0x00, 0x20, 0x07,
@@ -28,13 +29,29 @@ static const uint8_t version_pkt1[VERSION_FRAME] = {
     '.', 'r', 'u', 0x00
 };
 
+static const uint8_t sega_pkt0[VERSION_FRAME] = {
+    0x83, 0x00, 0x20, 0x07,
+    '3', '1', '5', '-', '6', '1', '4', '9',
+    ' ', ' ', ' ', ' ', 'C', 'O', 'P', 'Y',
+    'R', 'I', 'G', 'H', 'T', ' ', 'S', 'E',
+    'G', 'A', ' ', 'E'
+};
+
+static const uint8_t sega_pkt1[VERSION_FRAME] = {
+    0x83, 0x00, 0x20, 0x07,
+    'N', 'T', 'E', 'R', 'P', 'R', 'I', 'S',
+    'E', 'S', ' ', 'C', 'O', ',', 'L', 'T',
+    'D', '.', ' ', ' ', '1', '9', '9', '8',
+    0x00, 0x00, 0x00, 0x00
+};
+
 static const uint8_t gpio_reply_hdr[5] = {
     MAPLE_RESP_IO, 0x00, MAPLE_ADDR, 0x05, 0x32
 };
 
 static void cmd_reset(void) {
     maple_send_ok();
-    if (pad_active()) {
+    if (pad_active() || jvs_map_sticky()) {
         return;
     }
     mie_rom();
@@ -57,18 +74,62 @@ static void cmd_self_test(void) {
 }
 
 static void cmd_version(void) {
-    mie_copy((uint8_t *)MAPLE_BUF, version_pkt0, VERSION_FRAME);
+    const uint8_t *pkt0;
+    const uint8_t *pkt1;
+
+    if (jvs_map_sticky()) {
+        pkt0 = sega_pkt0;
+        pkt1 = sega_pkt1;
+    }
+    else {
+        pkt0 = version_pkt0;
+        pkt1 = version_pkt1;
+    }
+    mie_copy((uint8_t *)MAPLE_BUF, pkt0, VERSION_FRAME);
     MAPLE_LREG = 7;
     maple_tx();
-    mie_copy((uint8_t *)MAPLE_BUF, version_pkt1, VERSION_FRAME);
+    mie_copy((uint8_t *)MAPLE_BUF, pkt1, VERSION_FRAME);
     MAPLE_LREG = 7;
     maple_tx_end();
+}
+
+static void cmd_upload_hold(uint8_t *payload) {
+    uint8_t sum;
+    uint8_t i;
+    uint8_t addr_hi;
+    uint8_t addr_lo;
+
+    if (payload[0] == UPLOAD_EXEC && payload[1] == UPLOAD_EXEC) {
+        maple_send_ok();
+        return;
+    }
+    addr_hi = payload[2];
+    addr_lo = payload[3];
+    sum = 0;
+    for (i = 0; i < UPLOAD_SUM; i++) {
+        sum = (uint8_t)(sum + payload[i]);
+    }
+    MAPLE_BUF[0] = MAPLE_RESP_UPLOAD;
+    MAPLE_BUF[1] = 0;
+    MAPLE_BUF[2] = MAPLE_ADDR;
+    MAPLE_BUF[3] = 1;
+    MAPLE_PAYLOAD[0] = sum;
+    MAPLE_PAYLOAD[1] = 0;
+    MAPLE_PAYLOAD[2] = addr_hi;
+    MAPLE_PAYLOAD[3] = addr_lo;
+    MAPLE_LREG = 1;
+    maple_reply_tbuf();
 }
 
 static void cmd_upload(uint8_t *payload) {
     uint8_t *dest;
     uint8_t sum;
     uint8_t i;
+
+    if (jvs_map_sticky()) {
+        cmd_upload_hold(payload);
+        return;
+    }
 
     mie_di();
     irq_enable = 0;
@@ -220,6 +281,9 @@ static void cmd_io(uint8_t *payload) {
             return;
         case MAPLE_IO_PAD_MAP:
             ior_pad_map(payload);
+            return;
+        case MAPLE_IO_JVS_MAP:
+            ior_jvs_map(payload);
             return;
         case 0xFF:
             ior_peek(payload);

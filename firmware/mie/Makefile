@@ -14,9 +14,10 @@ IMAGE := $(BUILD)/mie_z80.bin
 INSTALL_BIN := $(DS_RES)/firmware/mie_z80.bin
 
 MIE_SERIAL ?= 0
-MIE_JVS_EXTRA ?= 0
+MIE_JVS_EXTRA ?= 1
 
-CFLAGS := -mz80 --std-sdcc11 -c --opt-code-size --fomit-frame-pointer -Iinclude
+CFLAGS := -mz80 --std-sdcc11 -c --opt-code-size --fomit-frame-pointer -Iinclude \
+		-I../../include
 ifneq ($(MIE_SERIAL),0)
 CFLAGS += -DMIE_SERIAL
 endif
@@ -24,7 +25,7 @@ ifneq ($(MIE_JVS_EXTRA),0)
 CFLAGS += -DMIE_JVS_EXTRA
 endif
 
-CSRCS := main.c maple.c cmd.c eeprom.c jvs.c gpio.c serial.c pad.c util.c
+CSRCS := main.c maple.c cmd.c eeprom.c jvs.c jvs_map.c gpio.c serial.c pad.c util.c
 ASMS := crt0.s abs.s
 
 CRELS := $(addprefix $(BUILD)/,$(CSRCS:.c=.rel))

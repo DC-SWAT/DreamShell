@@ -8,6 +8,7 @@
 #include "gpio.h"
 #include "maple.h"
 #include "jvs.h"
+#include "jvs_map.h"
 
 static uint8_t jvs_yield;
 static uint8_t jvs_rx_limit;
@@ -20,7 +21,7 @@ static uint8_t jvs_preempted(void) {
 }
 
 static uint8_t *node_slot(uint8_t node) {
-    return (uint8_t *)(NODE_BASE + (uint16_t)node * NODE_STRIDE);
+    return (uint8_t *)(MIE_NODES + (uint16_t)node * MIE_NODE_STRIDE);
 }
 
 static uint8_t uart_wait(uint8_t mask) {
@@ -300,8 +301,8 @@ void jvs_uart_init(void) {
     uart_fcr = UART_FCR_ENABLE;
     uart_lcr = UART_LCR_8N1;
     (void)uart_data;
-    for (i = 0; i < NODE_SLOTS; i++) {
-        mie_zero(node_slot(i), NODE_STRIDE);
+    for (i = 0; i < MIE_NODE_SLOTS; i++) {
+        mie_zero(node_slot(i), MIE_NODE_STRIDE);
     }
 }
 
@@ -320,6 +321,7 @@ static void jvs_finish(uint8_t count) {
     uint8_t stored;
     uint8_t *slot;
 
+    jvs_map_arm(jvs_frame, count);
     status = jvs_tx(jvs_saved, count, jvs_frame);
     if (status != jvs_mark) {
         return;
@@ -329,6 +331,9 @@ static void jvs_finish(uint8_t count) {
     slot = node_slot(jvs_state);
     if (status != JVS_RX_NONE) {
         status = jvs_recv(slot + JVS_SLOT_PKT, &stored);
+        if (status == JVS_RX_OK) {
+            jvs_map_reply(jvs_frame, count, slot + JVS_SLOT_PKT, stored);
+        }
         jvs_control = 1;
         slot[JVS_SLOT_PKT + stored] = 0;
     }
@@ -374,7 +379,7 @@ static uint16_t macro_off(uint8_t index) {
 }
 
 static uint8_t *macro_at(uint8_t index) {
-    return (uint8_t *)(MACRO_BASE + macro_off(index));
+    return (uint8_t *)(MIE_MACRO + macro_off(index));
 }
 
 static void jvs_gap(void) {
@@ -411,12 +416,16 @@ static void jvs_run_batch(uint8_t count) {
         len = *rec;
         rec++;
         jvs_saved = dest;
+        jvs_map_arm(rec, len);
         jvs_tx(dest, len, rec);
         rec += len;
         stored = 0;
         status = jvs_wait_data();
         if (status != JVS_RX_NONE) {
             status = jvs_recv(cursor, &stored);
+            if (status == JVS_RX_OK) {
+                jvs_map_reply(rec - len, len, cursor, stored);
+            }
             jvs_control = 1;
         }
         end = cursor + stored;
@@ -447,6 +456,9 @@ void jvs_on_irq(void) {
 
     pkt = node_slot(jvs_state) + JVS_SLOT_PKT;
     status = jvs_recv(pkt, &stored);
+    if (status == JVS_RX_OK) {
+        jvs_map_reply_last(pkt, stored);
+    }
     pkt[stored] = 0;
     jvs_store_result(node_slot(jvs_state), status, stored);
 }
@@ -597,8 +609,8 @@ void ior_jvs_21(uint8_t *payload) {
     dst = jvs_frame;
     inline_n = payload[7];
     if (inline_n != 0 && payload[8] == 0xFF) {
-        inline_n = *(uint8_t *)SIDE_BASE;
-        mie_copy(dst, (uint8_t *)SIDE_BASE + 1, inline_n);
+        inline_n = *(uint8_t *)MIE_SIDE;
+        mie_copy(dst, (uint8_t *)MIE_SIDE + 1, inline_n);
         dst += inline_n;
     }
     else
@@ -704,9 +716,9 @@ static uint8_t jvs_pack_macro(uint8_t *src, uint8_t count) {
         dst++;
         if (len != 0 && *src == 0xFF) {
             src++;
-            len = *(uint8_t *)SIDE_BASE;
+            len = *(uint8_t *)MIE_SIDE;
             *len_at = len;
-            mie_copy(dst, (uint8_t *)SIDE_BASE + 1, len);
+            mie_copy(dst, (uint8_t *)MIE_SIDE + 1, len);
             dst += len;
         }
         else
@@ -733,16 +745,16 @@ void ior_jvs_27(uint8_t *payload) {
 
 void ior_jvs_33(uint8_t *payload) {
     active_flag = 0;
-    mie_copy((uint8_t *)SAVED_BASE, (uint8_t *)MAPLE_BUF, MAPLE_FRAME);
+    mie_copy((uint8_t *)MIE_SAVED, (uint8_t *)MAPLE_BUF, MAPLE_FRAME);
     jvs_fetch_node((uint8_t)(payload[5] & JVS_NODE_MASK));
-    ior_jvs_21((uint8_t *)SAVED_BASE + 4);
+    ior_jvs_21((uint8_t *)MIE_SAVED + 4);
 }
 
 void ior_jvs_35(uint8_t *payload) {
     active_flag = 0;
-    mie_copy((uint8_t *)SAVED_BASE, (uint8_t *)MAPLE_BUF, MAPLE_FRAME);
+    mie_copy((uint8_t *)MIE_SAVED, (uint8_t *)MAPLE_BUF, MAPLE_FRAME);
     jvs_fetch_node((uint8_t)(payload[5] & JVS_NODE_MASK));
-    ior_jvs_27((uint8_t *)SAVED_BASE + 4);
+    ior_jvs_27((uint8_t *)MIE_SAVED + 4);
 }
 
 void ior_jvs_37(uint8_t *payload) {
@@ -754,23 +766,23 @@ void ior_jvs_37(uint8_t *payload) {
     count = payload[2];
     if (count == 0) {
         if (offset == 0) {
-            *(uint8_t *)SIDE_BASE = 0;
+            *(uint8_t *)MIE_SIDE = 0;
             reply_buf[6] = 0;
         }
         else {
-            *(uint8_t *)SIDE_BASE = offset;
+            *(uint8_t *)MIE_SIDE = offset;
             reply_buf[6] = offset;
         }
     }
     else
     if (count >= SIDE_COPY_MAX) {
-        *(uint8_t *)SIDE_BASE = 0;
+        *(uint8_t *)MIE_SIDE = 0;
         reply_buf[6] = 0;
     }
     else {
-        dst = (uint8_t *)SIDE_BASE + 1 + offset;
+        dst = (uint8_t *)MIE_SIDE + 1 + offset;
         mie_copy(dst, payload + 3, count);
-        *(uint8_t *)SIDE_BASE = 0;
+        *(uint8_t *)MIE_SIDE = 0;
         reply_buf[6] = count;
     }
     reply_buf[0] = MAPLE_RESP_IO;
