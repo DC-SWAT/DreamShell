@@ -37,25 +37,10 @@
 #define NAOMI_ID_BCQ0 NAOMI_ID('B', 'C', 'Q', '0') /* Alien Front */
 #define NAOMI_M2_OVERLAY_OFF         0x400000
 
-typedef struct naomi_ingame_test {
-    uint32_t id;
-    uint32_t hook;
-    uint32_t task;
-    uint32_t watch;
-    uint32_t exit;
-    uint32_t jump;
-} naomi_ingame_test_t;
-
-typedef enum naomi_test {
-    NAOMI_TEST_NONE = 0,
-    NAOMI_TEST_MENU,
-    NAOMI_TEST_HOOK
-} naomi_test_t;
-
 typedef struct naomi_state {
     uint32_t game_id;
     uint32_t win_off;
-    naomi_test_t test;
+    bool test;
     bool have_win;
     bool aw;
 } naomi_state_t;
@@ -98,10 +83,9 @@ void naomi_cart_read_sync(gdc_cart_read_params_t *params);
 void naomi_cart_win_read(void *dst, uint32_t size, uint32_t file_base);
 void naomi_cart_stack_setup(void);
 void naomi_patch_cart_read(uint8_t *dst, uint32_t size);
+void naomi_mie_fw_hold(uint8_t *dst, uint32_t size);
 int naomi_is_aw_stub(uint8_t *dst, uint32_t size);
 void naomi_aw_patch_stub(uint8_t *dst, uint32_t size);
-const naomi_ingame_test_t *naomi_ingame_test_by_id(const char *id);
-const naomi_ingame_test_t *naomi_ingame_test_match(const char *id);
 int naomi_cart_wait_dma(void);
 void naomi_cart_win_hook(void);
 void naomi_aw_gdst_read(void *dst, uint32_t size, uint32_t addr);

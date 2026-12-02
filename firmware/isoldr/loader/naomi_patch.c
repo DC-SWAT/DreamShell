@@ -14,45 +14,6 @@
 #define BAL1_IO_TEST_FRAMES 180
 #define BAL1_TEXT_FRAME_DELAY 1
 
-/* Redirect TEST switch into the running game (two 18 Wheeler binaries). */
-static const naomi_ingame_test_t naomi_ingame_tests[] = {
-    { NAOMI_ID_BBK0, 0x0c027e8c, 0x0c02cbf0, 0x0c02249c, 0x0c13c0d8, 0x0c0e5b10 },
-    { NAOMI_ID_BBK0, 0x0c027dec, 0x0c02cb2c, 0x0c0223fc, 0x0c13baf8, 0x0c0e5530 }
-};
-
-const naomi_ingame_test_t *naomi_ingame_test_by_id(const char *id) {
-    uint32_t i;
-    uint32_t sid;
-
-    memcpy(&sid, id, 4);
-    for(i = 0; i < sizeof(naomi_ingame_tests) / sizeof(naomi_ingame_tests[0]); i++) {
-        if(naomi_ingame_tests[i].id == sid) {
-            return &naomi_ingame_tests[i];
-        }
-    }
-    return NULL;
-}
-
-/* Same as by_id, but only if hook/task opcodes still match this binary build. */
-const naomi_ingame_test_t *naomi_ingame_test_match(const char *id) {
-    uint32_t i;
-    uint32_t sid;
-
-    memcpy(&sid, id, 4);
-    for(i = 0; i < sizeof(naomi_ingame_tests) / sizeof(naomi_ingame_tests[0]); i++) {
-        const naomi_ingame_test_t *t = &naomi_ingame_tests[i];
-
-        if(t->id != sid) {
-            continue;
-        }
-        if(*(volatile uint32_t *)NONCACHED_ADDR(t->hook) == 0xe3012fc6
-            && *(volatile uint32_t *)NONCACHED_ADDR(t->task) == 0x65432fe6) {
-            return t;
-        }
-    }
-    return NULL;
-}
-
 /* If the loader was relocated, rewrite a function pointer to the live copy. */
 static uint32_t naomi_reloc_addr(uint32_t fn) {
     uint32_t phys = PHYS_ADDR(fn);

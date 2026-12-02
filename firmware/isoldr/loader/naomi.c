@@ -1005,22 +1005,7 @@ uint32_t naomi_load_bin(int test_mode) {
     }
 
     naomi_load_entry_t *exe = use_test ? hdr.test_exe : hdr.game_exe;
-    naomi->test = use_test ? NAOMI_TEST_MENU : NAOMI_TEST_NONE;
-
-    /* Some carts ship a different game in test_exe; load this game's test instead. */
-    if(use_test && naomi_ingame_test_by_id(hdr.serial)
-        && exe[0].offset != (uint32_t)-1 && exe[0].size >= 0x138) {
-        uint8_t testhdr[0x140] __attribute__((aligned(32)));
-
-        if(ReadSectors(testhdr, exe[0].offset / sec_size, 0x140 / sec_size, NULL) == COMPLETED
-            && naomi_cart_valid((const naomi_cart_header_t *)testhdr)
-            && memcmp(testhdr + 0x134, hdr.serial, 4) != 0) {
-            LOGF("NAOMI test_exe id %.4s != %.4s, loading game test\n",
-                testhdr + 0x134, hdr.serial);
-            exe = hdr.game_exe;
-            IsoInfo->exec.addr = hdr.game_execute_adr;
-        }
-    }
+    naomi->test = use_test;
 
     LOGF("NAOMI %s mode\n", use_test ? "test" : "game");
 
@@ -1087,28 +1072,6 @@ uint32_t naomi_load_bin(int test_mode) {
     }
     else if(stub) {
         LOGF("NAOMI M2 overlay missing\n");
-    }
-
-    /* In-game test: hook TEST into a task already in the game binary. */
-    if(use_test && exe == hdr.game_exe) {
-        const naomi_ingame_test_t *t = naomi_ingame_test_match(hdr.serial);
-
-        if(t) {
-            volatile uint16_t *p = (volatile uint16_t *)NONCACHED_ADDR(t->hook);
-            volatile uint16_t *w = (volatile uint16_t *)NONCACHED_ADDR(t->watch);
-
-            naomi->test = NAOMI_TEST_HOOK;
-            p[0] = SH4_OPCODE_MOVL_R0_PC(4);
-            p[1] = SH4_OPCODE_JMP_R0;
-            p[2] = SH4_OPCODE_NOP;
-            p[3] = SH4_OPCODE_NOP;
-            *((volatile uint32_t *)NONCACHED_ADDR(t->hook + 8)) = t->task;
-            w[0] = SH4_OPCODE_RTS;
-            w[1] = SH4_OPCODE_NOP;
-            *((volatile uint32_t *)NONCACHED_ADDR(t->exit)) = t->jump;
-            LOGF("NAOMI in-game test %08lx -> %08lx watch %08lx exit %08lx\n",
-                t->hook, t->task, t->watch, t->jump);
-        }
     }
 
     memcpy((void *)NONCACHED_ADDR(NAOMI_BOOTID_ADDR), &hdr, 0x500);
@@ -1243,11 +1206,8 @@ static void naomi_relaunch(int test_mode) {
     launch(IsoInfo->exec.addr);
 }
 
-/* BIOS test-enter: toggle test/game, or ignore when in-game TEST hook is used. */
+/* BIOS test-enter: toggle the cartridge test program and the game. */
 void naomi_enter_test(void) {
-    if(naomi->test == NAOMI_TEST_HOOK) {
-        return;
-    }
     if(naomi->test) {
         naomi_relaunch(0);
     }
