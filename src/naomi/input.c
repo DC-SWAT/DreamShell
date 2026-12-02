@@ -103,9 +103,6 @@ static int analog_channel_value(const mie_jvs_inputs_t *jvs, int ch, int as_trig
     uint16_t raw;
 
     raw = jvs->analog[ch];
-    if(ch <= JVS_ANALOG_BRAKE && !mie_analog_calib_valid()) {
-        return 0;
-    }
     if(mie_analog_calib_active() && ch > JVS_ANALOG_BRAKE) {
         return (int)(raw & MIE_JVS_ANALOG_RAW_MASK);
     }
@@ -179,9 +176,6 @@ static void jvs_cont_map(const mie_jvs_inputs_t *jvs, cont_state_t *cont) {
         if(slot == DS_JVS_AXIS_NONE || slot >= DS_JVS_AXIS_COUNT) {
             continue;
         }
-        if(ch <= JVS_ANALOG_BRAKE && !mie_analog_calib_valid()) {
-            continue;
-        }
         if(ch == JVS_ANALOG_WHEEL && wheel_unused(jvs)) {
             continue;
         }
@@ -192,6 +186,7 @@ static void jvs_cont_map(const mie_jvs_inputs_t *jvs, cont_state_t *cont) {
 void ApplyJvsButtonMap(const uint16_t *map) {
     int i;
     int custom = 0;
+    uint16_t def[DS_JVS_MAP_SRC];
 
     if(!map) {
         mie_set_cont_map(NULL);
@@ -219,8 +214,8 @@ void ApplyJvsButtonMap(const uint16_t *map) {
     }
 
     if(!custom) {
-        mie_set_cont_map(NULL);
-        return;
+        JvsMapDefault(DS_JVS_MAP_KIND_PAD, def);
+        map = def;
     }
 
     memcpy(active_jvs_map, map, sizeof(active_jvs_map));
@@ -307,7 +302,7 @@ static const uint16_t jvs_player_pad[DS_JVS_MAP_PLAYER] = {
     CONT_B,
     CONT_X,
     0, 0, 0, 0, 0,
-    CONT_Y,
+    0,
     0,
     CONT_A,
     CONT_Z
