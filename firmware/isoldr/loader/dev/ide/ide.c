@@ -179,7 +179,7 @@ static void g1_lba28_chain_next(void);
 #endif
 
 #define g1_ata_wait_status(n) \
-    do {} while((IN8(G1_ATA_ALTSTATUS) & (n)))
+    do {} while((IN8(G1_ATA_STATUS_POLL) & (n)))
 
 #define g1_ata_wait_nerr() g1_ata_wait_status(ATA_SR_ERR)
 
@@ -188,13 +188,20 @@ static void g1_lba28_chain_next(void);
 #define g1_ata_wait_bsydrq() g1_ata_wait_status(ATA_SR_DRQ | ATA_SR_BSY)
 
 #define g1_ata_wait_drdy() \
-    do {} while(!(IN8(G1_ATA_ALTSTATUS) & ATA_SR_DRDY))
+    do {} while(!(IN8(G1_ATA_STATUS_POLL) & ATA_SR_DRDY))
 		
 #define g1_ata_wait_dma() \
     do {} while(IN32(G1_ATA_DMA_STATUS))
 
-#define g1_ata_irq_disable() OUT8(G1_ATA_CTL, 2)
-#define g1_ata_irq_enable() OUT8(G1_ATA_CTL, 0)
+#ifdef HAVE_NAOMI
+# define G1_ATA_STATUS_POLL     G1_ATA_STATUS_REG
+# define g1_ata_irq_disable()   do {} while(0)
+# define g1_ata_irq_enable()    do {} while(0)
+#else
+# define G1_ATA_STATUS_POLL     G1_ATA_ALTSTATUS
+# define g1_ata_irq_disable()   OUT8(G1_ATA_CTL, 2)
+# define g1_ata_irq_enable()    OUT8(G1_ATA_CTL, 0)
+#endif
 
 u8 swap8(u8 n) {
 	return ((n >> 4) | (n << 4));
@@ -441,11 +448,11 @@ u32 g1_dma_has_irq_mask() {
 /* This one is an inline function since it needs to return something... */
 static inline s32 g1_ata_wait_drq(void) 
 {
-    u8 val = IN8(G1_ATA_ALTSTATUS);
+    u8 val = IN8(G1_ATA_STATUS_POLL);
 
     while(!(val & ATA_SR_DRQ) && !(val & (ATA_SR_ERR | ATA_SR_DF))) 
     {
-        val = IN8(G1_ATA_ALTSTATUS);
+        val = IN8(G1_ATA_STATUS_POLL);
     }
 
     return (val & (ATA_SR_ERR | ATA_SR_DF)) ? -1 : 0;
@@ -592,9 +599,9 @@ static s32 g1_dev_scan(void)
 
 			OUT8(G1_ATA_COMMAND_REG, ATAPI_CMD_RESET);
 			d = 0;
-			while ((IN8(G1_ATA_ALTSTATUS) & ATA_SR_BSY) && ++d < 100000)
+			while ((IN8(G1_ATA_STATUS_POLL) & ATA_SR_BSY) && ++d < 100000)
 				;
-			if (IN8(G1_ATA_ALTSTATUS) & ATA_SR_BSY)
+			if (IN8(G1_ATA_STATUS_POLL) & ATA_SR_BSY)
 				continue;
 
 			OUT8(G1_ATA_COMMAND_REG, ATAPI_CMD_IDENTIFY);
@@ -790,8 +797,8 @@ static s32 g1_ata_access(struct ide_req *req) {
 	}
 
 #ifdef LOG
-	if (IN8(G1_ATA_ALTSTATUS) & ATA_SR_DRQ) {
-		LOGF("G1_ATA_STATUS=0x%lx\n", IN8(G1_ATA_ALTSTATUS));
+	if (IN8(G1_ATA_STATUS_POLL) & ATA_SR_DRQ) {
+		LOGF("G1_ATA_STATUS=0x%lx\n", IN8(G1_ATA_STATUS_POLL));
 	}
 #endif
 
@@ -870,7 +877,7 @@ static s32 g1_ata_access(struct ide_req *req) {
 			for (u32 i = 0; i < len; ++i) {
 				if (g1_ata_wait_drq()) {
 #ifdef LOG
-					u8 st = IN8(G1_ATA_ALTSTATUS);
+					u8 st = IN8(G1_ATA_STATUS_POLL);
 					LOGFF("ERR=%d DRQ=%d DSC=%d DF=%d DRDY=%d BSY=%d\n",
 						(st & ATA_SR_ERR ? 1 : 0), (st & ATA_SR_DRQ ? 1 : 0), 
 						(st & ATA_SR_DSC ? 1 : 0), (st & ATA_SR_DF ? 1 : 0), 
@@ -1150,8 +1157,8 @@ s32 g1_ata_pre_read_lba(u64 sector, size_t count) {
 	lba_io[5] = 0;
 
 #ifdef LOG
-	if (IN8(G1_ATA_ALTSTATUS) & ATA_SR_DRQ) {
-		LOGF("G1_ATA_STATUS=0x%lx\n", IN8(G1_ATA_ALTSTATUS));
+	if (IN8(G1_ATA_STATUS_POLL) & ATA_SR_DRQ) {
+		LOGF("G1_ATA_STATUS=0x%lx\n", IN8(G1_ATA_STATUS_POLL));
 	}
 #endif
 
@@ -1279,7 +1286,7 @@ void g1_pio_xfer(u32 addr, size_t bytes) {
 
 		if ((transfered % ide_sec_size) == 0) {
 			if (g1_ata_wait_drq()) {
-				LOGFF("Error, status=%02x\n", IN8(G1_ATA_ALTSTATUS));
+				LOGFF("Error, status=%02x\n", IN8(G1_ATA_STATUS_POLL));
 				break;
 			}
 		}
@@ -1405,7 +1412,7 @@ static s32 ide_polling(u8 advanced_check)
 	// (I) Delay 400 nanosecond for BSY to be set:
 	// -------------------------------------------------
 	for(i = 0; i < 4; i++)
-		IN8(G1_ATA_ALTSTATUS); // Reading the Alternate Status port wastes 100ns; loop four times.
+		IN8(G1_ATA_STATUS_POLL); // Reading the Alternate Status port wastes 100ns; loop four times.
 	
 	// (II) Wait for BSY to be cleared:
 	// -------------------------------------------------
