@@ -867,6 +867,65 @@ static void naomi_id_bios_keep(uint8_t *dst, uint32_t size) {
     }
 }
 
+static int naomi_id_jvs_spec(uint8_t *dst, uint32_t size) {
+    static const uint8_t sig_12[] = {
+        0xcc, 0x97, 0x12, 0x63, 0x77, 0x03, 0x75, 0xd6,
+        0xc9, 0x91, 0x1a, 0x00, 0x6c, 0x30, 0x1c, 0x02,
+        0x01, 0xe1, 0x16, 0x32, 0x0f, 0x8f, 0x1a, 0x00,
+        0xc2, 0x91, 0x6c, 0x30, 0x1c, 0x02, 0x0c, 0xe1,
+        0x16, 0x32, 0x08, 0x8f, 0x1a, 0x00, 0xbc, 0x91,
+        0x6c, 0x30, 0x1c, 0x01, 0x18, 0x21, 0x02, 0x89
+    };
+    static const uint8_t pass_12[] = { 0x1c, 0x7e, 0x04, 0xa1, 0x09, 0x00 };
+    static const uint8_t sig_3[] = {
+        0x58, 0x97, 0x22, 0x63, 0x77, 0x03, 0x3c, 0xd6,
+        0x55, 0x91, 0x1a, 0x00, 0x6c, 0x30, 0x1c, 0x02,
+        0x01, 0xe1, 0x16, 0x32, 0x0c, 0x8f, 0x1a, 0x00,
+        0x4e, 0x91, 0x6c, 0x30, 0x1c, 0x02, 0x0c, 0xe1,
+        0x16, 0x32, 0x05, 0x8f, 0x1a, 0x00, 0x48, 0x91,
+        0x6c, 0x30, 0x1c, 0x01, 0x18, 0x21, 0x37, 0x8b
+    };
+    static const uint8_t pass_3[] = { 0xe3, 0x6f, 0x26, 0x4f };
+    static const uint32_t pass_off_12 = 0x30;
+    static const uint32_t pass_off_3 = 0xa0;
+    static const struct {
+        const uint8_t *sig;
+        uint32_t sig_len;
+        const uint8_t *pass;
+        uint32_t pass_len;
+        uint32_t pass_off;
+    } site[] = {
+        { sig_12, sizeof(sig_12), pass_12, sizeof(pass_12), pass_off_12 },
+        { sig_3, sizeof(sig_3), pass_3, sizeof(pass_3), pass_off_3 }
+    };
+    uint32_t n;
+    uint32_t i;
+
+    for(n = 0; n < sizeof(site) / sizeof(site[0]); n++) {
+        uint32_t need = site[n].pass_off + site[n].pass_len;
+
+        if(size < need) {
+            continue;
+        }
+        for(i = 0; i + need <= size; i += 2) {
+            uint16_t *p;
+            int32_t disp;
+
+            if(memcmp(dst + i, site[n].sig, site[n].sig_len) != 0
+                || memcmp(dst + i + site[n].pass_off, site[n].pass,
+                    site[n].pass_len) != 0) {
+                continue;
+            }
+            p = (uint16_t *)(dst + i);
+            disp = ((int32_t)site[n].pass_off - SH4_BRA_PC_BIAS) >> 1;
+            p[0] = (uint16_t)(SH4_OPCODE_BRA | (disp & SH4_BRA_DISP_MASK));
+            p[1] = SH4_OPCODE_NOP;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void naomi_bios_keep(uint8_t *dst, uint32_t size) {
     static const uint8_t copy[] = {
         0x19, 0xd2, 0x08, 0xe7, 0x17, 0xd3, 0x00, 0xe5,
@@ -1641,6 +1700,9 @@ void naomi_patch_cart_read(uint8_t *dst, uint32_t size) {
             }
         }
         naomi_id_bios_keep(dst, size);
+        if(naomi_id_jvs_spec(dst, size)) {
+            LOGF("NAOMI Initial D JVS spec check skipped\n");
+        }
         if(size > 0x100000) {
             naomi_id_test_enter(dst, size);
         }
