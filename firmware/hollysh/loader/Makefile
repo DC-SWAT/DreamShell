@@ -35,6 +35,7 @@ TARGETCFLAGS = -ml -m4-single-only -ffunction-sections -fdata-sections -ffreesta
 				-DBOOTLOADER_ROM_SIZE=$(BOOTLOADER_ROM_SIZE) \
 				-DDEV_TYPE_IDE=1 \
 				-DDEV_TYPE_SD=1 \
+				-DHAVE_NAOMI=1 \
 				-D_FS_READONLY=1 \
 				-DMAX_OPEN_FILES=1 \
 				-DLOG=1
