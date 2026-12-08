@@ -6,7 +6,7 @@
 
 defaultall: $(OBJS) subdirs linklib
 
-linklib:
+linklib: $(OBJS) subdirs
 	rm -f $(TARGET)
 	$(KOS_AR) rcs $(TARGET) $(OBJS) $(LIB_OBJS)
 

@@ -20,7 +20,7 @@
 #include <dc/dcload.h>
 #include <dc/maple.h>
 #include <dc/maple/mie.h>
-#include <arch/gdb.h>
+#include <dc/gdb.h>
 
 static void early_init(void) {
 	/* hardware_sys_mode() is not ready yet at KOS_INIT_EARLY time */
