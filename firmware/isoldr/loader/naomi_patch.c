@@ -499,6 +499,23 @@ static int naomi_fix_cart_mbox(uint8_t *dst, uint32_t size) {
     return n;
 }
 
+/* Optical comm board DMA keeps GDST next to COMM_CTRL. Cart DMA does not. */
+static int naomi_gdst_is_comm(const uint8_t *dst, uint32_t size, uint32_t poff) {
+    uint32_t off = poff > 0x20 ? poff - 0x20 : 0;
+    uint32_t end = poff + 0x20;
+
+    if(end > size) {
+        end = size;
+    }
+    off &= ~3;
+    for(; off + 4 <= end; off += 4) {
+        if(*(const uint32_t *)(dst + off) == 0xa05f7018) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Point G1 GDST (0xa05f7418) load sites at our fake cart DMA status word. */
 static int naomi_replace_gdst(uint8_t *dst, uint32_t size) {
     naomi_state_t *naomi = get_naomi();
@@ -527,12 +544,15 @@ static int naomi_replace_gdst(uint8_t *dst, uint32_t size) {
         if(*(uint32_t *)(dst + poff) != 0xa05f7418) {
             continue;
         }
+        if(naomi_gdst_is_comm(dst, size, poff)) {
+            continue;
+        }
         rm = (op >> 8) & 0xf;
         ld = w[(i >> 1) + 1];
         if((ld & 0xf00f) != 0x6002 || ((ld >> 4) & 0xf) != rm) {
             continue;
         }
-        *(uint32_t *)(dst + poff) = 0xac0000ac;
+        *(uint32_t *)(dst + poff) = NONCACHED_ADDR(NAOMI_CART_DMA_STATUS_ADDR);
         n++;
     }
     return n;
