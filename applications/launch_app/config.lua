@@ -1,4 +1,5 @@
 -- Launch App configuration.
+-- Override: copy to $HOME/appdata/launch_app/config.lua
 -- Must return a table. Missing fields fall back to built-in defaults.
 --
 -- Background fog layers are defined in app.xml as circle elements named

@@ -9,6 +9,17 @@
 #include <lua.h>
 #include "app_internal.h"
 
+#define LAUNCH_APP_DATA_NAME "launch_app"
+
+static void LaunchAppConfigResolveFile(const char *app_path, char *config_path, size_t size) {
+    snprintf(config_path, size, "%s/appdata/%s/config.lua", getenv("HOME"), LAUNCH_APP_DATA_NAME);
+    if(FileExists(config_path)) {
+        return;
+    }
+
+    snprintf(config_path, size, "%s/config.lua", app_path);
+}
+
 static void SetConfigColor(Color *dst, const char *hex) {
     unsigned int r = 255;
     unsigned int g = 190;
@@ -79,7 +90,7 @@ int LoadLaunchAppConfig(const char *app_path, LaunchAppConfig_t *cfg) {
     LuaConfig_t lcfg;
 
     LaunchAppConfigSetDefaults(cfg);
-    snprintf(config_path, sizeof(config_path), "%s/config.lua", app_path);
+    LaunchAppConfigResolveFile(app_path, config_path, sizeof(config_path));
 
     if(LuaOpenConfigFile(config_path, &lcfg) != 0) {
         ds_printf("Launch app: Failed to load %s, using default config\n", config_path);
