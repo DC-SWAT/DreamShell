@@ -1,4 +1,5 @@
 -- Arcade application configuration.
+-- Override: copy to $HOME/appdata/arcade/config.lua
 -- Must return a table. Missing fields fall back to built-in defaults.
 --
 -- This is regular Lua: declare local variables before return,

@@ -25,6 +25,7 @@ install: app.xml config.lua $(DEPS)
 	-mkdir -p $(APP_DIR)
 	-mkdir -p $(APP_DIR)/modules
 	-mkdir -p $(APP_DIR)/images
+	-mkdir -p $(DS_BUILD)/home/appdata/$(APP_NAME)
 	cp modules/app_$(APP_NAME).klf $(APP_DIR)/modules/app_$(APP_NAME).klf
 	cp app.xml $(APP_DIR)/app.xml
 	cp config.lua $(APP_DIR)/config.lua

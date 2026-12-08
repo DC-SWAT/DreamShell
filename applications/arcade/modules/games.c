@@ -451,7 +451,7 @@ static int FindGameFile(GameEntry *g, char *full_path, size_t size) {
     return 1;
 }
 
-void RunGame(int index, int test_mode) {
+void RunGame(int index) {
     GameEntry *g = &self.games[index];
     char game_path[NAME_MAX];
 
@@ -460,7 +460,7 @@ void RunGame(int index, int test_mode) {
         return;
     }
 
-    isoldr_info_t *isoldr = isoldr_get_info(game_path, test_mode);
+    isoldr_info_t *isoldr = isoldr_get_info(game_path, 0);
 
     if (!isoldr) {
         ds_printf("Arcade: Failed to get isoldr info for %s\n", game_path);

@@ -19,8 +19,7 @@
 DEFAULT_MODULE_EXPORTS(app_arcade);
 
 #define ANALOG_THRESHOLD 64
-#define ARCADE_TEST_LAUNCH_EVENT (SDL_USEREVENT + 12)
-#define ARCADE_EXIT_EVENT (SDL_USEREVENT + 13)
+#define ARCADE_EXIT_EVENT (SDL_USEREVENT + 12)
 
 AppArcadeContext_t self;
 
@@ -30,7 +29,7 @@ static void SwitchPage(int dir);
 static void UnfocusGame(int index);
 static void FocusGame(int index);
 static void SwitchSelection(int dir);
-static void LaunchGame(int index, bool test_mode);
+static void LaunchGame(int index);
 static void OpenIsoLoader(int index);
 static bool StartMediaFadeOutIfPlaying(void);
 static void StartLoaderThread(void);
@@ -42,19 +41,6 @@ static bool IsArcadeMode(void) {
 
 static bool PlayerLocked(void) {
     return IsArcadeMode() && self.coins <= 0;
-}
-
-static void ScheduleTestLaunch(int idx) {
-    SDL_Event ev;
-
-    if (idx < 0 || idx >= self.game_count || self.launching) {
-        return;
-    }
-
-    memset(&ev, 0, sizeof(ev));
-    ev.type = ARCADE_TEST_LAUNCH_EVENT;
-    ev.user.code = idx;
-    SDL_PushEvent(&ev);
 }
 
 static void ScheduleArcadeExit(void) {
@@ -188,7 +174,7 @@ static void ArcadeCoinCountCb(uint32_t count, void *user) {
     self.coins_dirty = 1;
 }
 
-static void LaunchGame(int index, bool test_mode) {
+static void LaunchGame(int index) {
     if (index < 0 || index >= self.game_count || self.launching) {
         return;
     }
@@ -200,7 +186,7 @@ static void LaunchGame(int index, bool test_mode) {
     thd_sleep(50);
 
     ScreenFadeOutEx("Starting...", 0);
-    RunGame(index, test_mode ? 1 : 0);
+    RunGame(index);
 
     self.launching = false;
     ScreenFadeIn();
@@ -239,8 +225,6 @@ static void OpenIsoLoader(int index) {
 }
 
 static void ArcadeTestCb(mie_jvs_input_t input, uint32_t mask) {
-    int idx;
-
     (void)input;
     (void)mask;
 
@@ -248,19 +232,7 @@ static void ArcadeTestCb(mie_jvs_input_t input, uint32_t mask) {
         return;
     }
 
-    if (IsArcadeMode()) {
-        ScheduleArcadeExit();
-        return;
-    }
-
-    idx = self.focused_game_idx;
-    if (idx < 0) {
-        idx = self.last_picked_idx;
-    }
-
-    if (idx >= 0) {
-        ScheduleTestLaunch(idx);
-    }
+    ScheduleArcadeExit();
 }
 
 static void UpdateCoinLabel(void) {
@@ -693,7 +665,7 @@ static void OnSelect() {
     }
 
     if (self.focused_game_idx != -1) {
-        LaunchGame(self.focused_game_idx, false);
+        LaunchGame(self.focused_game_idx);
     }
 }
 
@@ -731,11 +703,6 @@ static void OnBack() {
 // Input Handler
 static void InputHandler(void *ds_event, void *param, int action) {
     SDL_Event *event = (SDL_Event *)param;
-
-    if (event->type == ARCADE_TEST_LAUNCH_EVENT) {
-        LaunchGame(event->user.code, true);
-        return;
-    }
 
     if (event->type == ARCADE_EXIT_EVENT) {
         OpenMainApp();

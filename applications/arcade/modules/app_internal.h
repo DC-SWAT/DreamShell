@@ -231,7 +231,7 @@ void UnloadGameVisual(int index);
 void PreloadDefaultCover(void);
 void LoadGameVisual(int index, int fly_in_dir);
 void EnsurePageVisualsLoaded(void);
-void RunGame(int index, int test_mode);
+void RunGame(int index);
 void PlayTrailer(int index);
 void StopTrailer(void);
 void StopMedia(void);
