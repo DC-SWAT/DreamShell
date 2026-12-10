@@ -13,17 +13,20 @@
 #define JVS_MAP_CODE_BASE   1
 #define JVS_MAP_SYS         (DS_JVS_MAP_PANEL + 2)
 
-static const uint8_t player_byte[DS_JVS_MAP_PLAYER] = {
-    0, 0, 0, 0, 0, 0, 0,
-    1, 1, 1, 1, 1, 1, 1, 1,
-    0
+static const uint8_t player_bit[DS_JVS_MAP_PLAYER] = {
+    DS_JVS_MAP_PLAYER_BITS
 };
 
-static const uint8_t player_mask[DS_JVS_MAP_PLAYER] = {
-    0x80, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01,
-    0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01,
-    0x40
-};
+static uint8_t player_byte_of(uint8_t bit) {
+    if (bit >= 8) {
+        return 0;
+    }
+    return 1;
+}
+
+static uint8_t player_mask_of(uint8_t bit) {
+    return (uint8_t)(1u << (bit & 7));
+}
 
 static uint8_t map_bytes[DS_JVS_MAP_SRC];
 static uint8_t map_got[DS_JVS_MAP_SRC];
@@ -31,15 +34,7 @@ static uint8_t sticky;
 static const uint8_t *armed_req;
 static uint8_t armed_len;
 
-uint8_t jvs_map_sticky(void) {
-    return sticky;
-}
-
 void mie_stay(void) {
-    if (sticky) {
-        for (;;) {
-        }
-    }
     mie_rom();
 }
 
@@ -98,10 +93,13 @@ static void read_player(uint8_t *on, uint8_t base, const uint8_t *bytes, uint8_t
     uint8_t i;
 
     for (i = 0; i < DS_JVS_MAP_PLAYER; i++) {
-        if (player_byte[i] >= nbytes) {
+        uint8_t b;
+
+        b = player_byte_of(player_bit[i]);
+        if (b >= nbytes) {
             continue;
         }
-        if (bytes[player_byte[i]] & player_mask[i]) {
+        if (bytes[b] & player_mask_of(player_bit[i])) {
             on[base + i] = 1;
         }
     }
@@ -113,13 +111,13 @@ static void write_player(const uint8_t *out, uint8_t base, uint8_t *bytes, uint8
     for (i = 0; i < DS_JVS_MAP_PLAYER; i++) {
         uint8_t b;
 
-        if (player_byte[i] >= nbytes) {
+        b = player_byte_of(player_bit[i]);
+        if (b >= nbytes) {
             continue;
         }
-        b = player_byte[i];
-        bytes[b] = (uint8_t)(bytes[b] & (uint8_t)~player_mask[i]);
+        bytes[b] = (uint8_t)(bytes[b] & (uint8_t)~player_mask_of(player_bit[i]));
         if (out[base + i]) {
-            bytes[b] = (uint8_t)(bytes[b] | player_mask[i]);
+            bytes[b] = (uint8_t)(bytes[b] | player_mask_of(player_bit[i]));
         }
     }
 }

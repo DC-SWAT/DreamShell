@@ -9,7 +9,6 @@
 
 #include <stdint.h>
 
-uint8_t jvs_map_sticky(void);
 void mie_stay(void);
 void ior_jvs_map(uint8_t *payload);
 void jvs_map_arm(const uint8_t *req, uint8_t len);

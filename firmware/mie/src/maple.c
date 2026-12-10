@@ -7,7 +7,6 @@
 #include "hw.h"
 #include "maple.h"
 #include "pad.h"
-#include "jvs_map.h"
 
 static uint8_t spin_set(volatile uint8_t *reg, uint8_t mask) {
     uint8_t n = 0;
@@ -193,7 +192,7 @@ void maple_on_irq(void) {
     uint8_t st;
 
     st = MAPLE_STAT;
-    if ((st & MAPLE_STAT_HRES) && !pad_active() && !jvs_map_sticky()) {
+    if ((st & MAPLE_STAT_HRES) && !pad_active()) {
         mie_rom();
     }
     if ((st & MAPLE_STAT_RFB) == 0) {

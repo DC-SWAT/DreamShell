@@ -11,7 +11,7 @@ SDAS ?= sdasz80
 
 BUILD := build
 IMAGE := $(BUILD)/mie_z80.bin
-INSTALL_BIN := $(DS_RES)/firmware/mie_z80.bin
+INSTALL_DIRS := $(DS_RES) $(DS_BUILD)
 
 MIE_SERIAL ?= 0
 MIE_JVS_EXTRA ?= 1
@@ -61,7 +61,7 @@ $(IMAGE): $(BUILD)/mie.ihx packbin.py
 	$(PYTHON) packbin.py $(BUILD)/mie.ihx $(IMAGE)
 
 install: $(IMAGE)
-	cp $(IMAGE) $(INSTALL_BIN)
+	for dir in $(INSTALL_DIRS); do cp $(IMAGE) $$dir/firmware/; done
 
 clean:
 	rm -rf $(BUILD)

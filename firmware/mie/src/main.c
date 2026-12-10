@@ -10,7 +10,6 @@
 #include "jvs.h"
 #include "serial.h"
 #include "pad.h"
-#include "jvs_map.h"
 
 static const uint8_t wave_gpio[] = {
     0x1c,
@@ -57,7 +56,7 @@ void mie_start(void) {
             pad_poll();
         }
         for (;;) {
-            if ((MAPLE_STAT & MAPLE_STAT_HRES) && !pad_active() && !jvs_map_sticky()) {
+            if ((MAPLE_STAT & MAPLE_STAT_HRES) && !pad_active()) {
                 maple_dispatch(MAPLE_CMD_RESET);
             }
             if (pkt_flag == 1) {
