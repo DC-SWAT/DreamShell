@@ -1338,6 +1338,418 @@ static void naomi_bhl0_rom(uint8_t *dst, uint32_t size) {
     (void)n;
 }
 
+#define BDB1_DMA_SWAP_OFF 8
+#define BDB1_DMA_SWAP_DST 10
+#define BDB1_DMA_MOVL_R5_SP 0x52
+#define BDB1_DMA_MOVL_R4_SP4 0x41
+#define BDB1_DMA_WAIT_LIT 0x34
+
+static void naomi_bdb1_cart(uint8_t *dst, uint32_t size) {
+    static const uint8_t pio_sig[] = {
+        0x19, 0x92, 0x43, 0x67, 0x12, 0xd3, 0x29, 0x47
+    };
+    static const uint8_t dma_sig[] = {
+        0xe6, 0x2f, 0xf8, 0x7f, 0x68, 0x26, 0xe0, 0xe3
+    };
+    static const uint8_t dma_swap_sig[] = {
+        0xe6, 0x2f, 0xd6, 0x2f, 0xf8, 0x7f, 0x68, 0x26,
+        0xe0, 0xe2
+    };
+    uint8_t dma_swap[sizeof(dma_stub_tmpl)];
+    uint32_t i;
+    uint32_t start;
+
+    for(i = 0; i + sizeof(pio_stub) <= size; i += 2) {
+        if(memcmp(dst + i, pio_sig, sizeof(pio_sig)) != 0) {
+            continue;
+        }
+        start = naomi_align4(dst, i, sizeof(pio_stub), size);
+        if(start == 0xffffffff || !memcmp(dst + start, pio_stub, 8)) {
+            continue;
+        }
+        memcpy(dst + start, pio_stub, sizeof(pio_stub));
+    }
+    for(i = 0; i + sizeof(dma_stub_tmpl) <= size; i += 2) {
+        if(memcmp(dst + i, dma_sig, sizeof(dma_sig)) != 0) {
+            continue;
+        }
+        naomi_dma_stub_patch(dst, i, size);
+    }
+    memcpy(dma_swap, dma_stub_tmpl, sizeof(dma_swap));
+    dma_swap[BDB1_DMA_SWAP_OFF] = BDB1_DMA_MOVL_R5_SP;
+    dma_swap[BDB1_DMA_SWAP_DST] = BDB1_DMA_MOVL_R4_SP4;
+    *(uint32_t *)(dma_swap + BDB1_DMA_WAIT_LIT) = naomi_reloc_addr((uint32_t)naomi_cart_wait_dma);
+    for(i = 0; i + sizeof(dma_swap) <= size; i += 2) {
+        if(memcmp(dst + i, dma_swap_sig, sizeof(dma_swap_sig)) != 0) {
+            continue;
+        }
+        start = naomi_align4(dst, i, sizeof(dma_swap), size);
+        if(start == 0xffffffff || !memcmp(dst + start, dma_swap, 8)) {
+            continue;
+        }
+        memcpy(dst + start, dma_swap, sizeof(dma_swap));
+    }
+    dcache_flush_range((uint32_t)dst, size);
+    icache_flush_range((uint32_t)dst, size);
+}
+
+/* Slots 0x40..0x4c already hold P2 addresses. Drop the extra 0xa0000000. */
+static int naomi_bcj0_unbias(uint8_t *dst, uint32_t size, uint32_t off,
+    uint32_t lit) {
+    uint16_t *p;
+    uint16_t imm;
+
+    if(size < lit + sizeof(uint32_t) || size < off + 8 * sizeof(uint16_t)) {
+        return 0;
+    }
+    if(*(uint32_t *)(dst + lit) != 0xa0000000) {
+        return 0;
+    }
+    p = (uint16_t *)(dst + off);
+    if(p[0] != 0x7ffc) {
+        return 0;
+    }
+    imm = p[2];
+    if(imm != 0xe040 && imm != 0xe044 && imm != 0xe048 && imm != 0xe04c) {
+        return 0;
+    }
+    if((p[6] & 0xff0f) != 0x340c) {
+        return 0;
+    }
+    p[6] = SH4_OPCODE_NOP;
+    dcache_flush_range((uint32_t)(p + 6), sizeof(uint16_t));
+    icache_flush_range((uint32_t)(p + 6), sizeof(uint16_t));
+    return 1;
+}
+
+static int naomi_bcj0_sega(uint8_t *dst, uint32_t size, uint32_t store,
+    uint32_t start) {
+    uint16_t *p;
+
+    if(size < start + 12 || size < store + sizeof(uint16_t)) {
+        return 0;
+    }
+    if(*(uint16_t *)(dst + store) != 0x2462
+        || *(uint32_t *)(dst + start) != 0x8c00c000
+        || *(uint32_t *)(dst + start + 4) != 0x41474553
+        || *(uint32_t *)(dst + start + 8) != 0x8c00f400) {
+        return 0;
+    }
+    p = (uint16_t *)(dst + store);
+    *p = SH4_OPCODE_NOP;
+    dcache_flush_range((uint32_t)p, sizeof(uint16_t));
+    icache_flush_range((uint32_t)p, sizeof(uint16_t));
+    return 1;
+}
+
+static void naomi_bcj0_test(uint8_t *dst, uint32_t size) {
+    static const uint32_t game_off[] = { 0x28060, 0x28076, 0x2808c, 0x280ac };
+    static const uint32_t test_off[] = { 0x3dde, 0x3df2, 0x3e08, 0x3e28 };
+    uint32_t i;
+    int n = 0;
+
+    naomi_bcj0_sega(dst, size, 0x505ce, 0x50750);
+    naomi_bcj0_sega(dst, size, 0xe8ee, 0xea70);
+    for(i = 0; i < sizeof(game_off) / sizeof(game_off[0]); i++) {
+        n += naomi_bcj0_unbias(dst, size, game_off[i], 0x28108);
+    }
+    for(i = 0; i < sizeof(test_off) / sizeof(test_off[0]); i++) {
+        n += naomi_bcj0_unbias(dst, size, test_off[i], 0x3e84);
+    }
+    if(n) {
+        LOGF("NAOMI BCJ0 boot %d\n", n);
+    }
+    (void)n;
+}
+
+static int naomi_bcf0_game(uint8_t *dst, uint32_t size) {
+    int patched = 0;
+
+    if(PHYS_ADDR((uint32_t)dst) != 0x0c020000 || size <= 0x82374) {
+        return 0;
+    }
+    if(*(uint16_t *)(dst + 0x82290) == 0x2118
+        && *(uint16_t *)(dst + 0x82292) == 0x8b05
+        && *(uint16_t *)(dst + 0x82370) == 0x2118
+        && *(uint16_t *)(dst + 0x82372) == 0x8b05) {
+        *(uint16_t *)(dst + 0x82292) = SH4_OPCODE_NOP;
+        *(uint16_t *)(dst + 0x82372) = SH4_OPCODE_NOP;
+        patched = 1;
+    }
+    if(*(uint16_t *)(dst + 0x14466) == 0x880e
+        && *(uint16_t *)(dst + 0x14468) == 0x8d0e
+        && *(uint16_t *)(dst + 0x1446c) == 0xafe8
+        && *(uint16_t *)(dst + 0x14482) == 0x8802
+        && *(uint16_t *)(dst + 0x14484) == 0x8fdc
+        && *(uint16_t *)(dst + 0x14486) == 0xe410) {
+        *(uint16_t *)(dst + 0x1446c) = 0xa00b;
+        *(uint16_t *)(dst + 0x14484) = 0x8f00;
+        patched = 1;
+    }
+    if(*(uint32_t *)(dst + 0x811d0) == 0xa1008000
+        && *(uint16_t *)(dst + 0x81210) == SH4_OPCODE_NOP) {
+        *(uint32_t *)(dst + 0x811d0) = 0x0c0a1210;
+        patched = 1;
+    }
+    if(*(uint16_t *)(dst + 0x80f40) == 0x2fe6
+        && *(uint16_t *)(dst + 0x80f42) == 0x7ff0) {
+        *(uint16_t *)(dst + 0x80f40) = SH4_OPCODE_RTS;
+        *(uint16_t *)(dst + 0x80f42) = SH4_OPCODE_NOP;
+        patched = 1;
+    }
+    if(*(uint16_t *)(dst + 0x812f8) == 0x61e3
+        && *(uint16_t *)(dst + 0x812fa) == 0x7140
+        && *(uint16_t *)(dst + 0x813aa) == 0xe000) {
+        *(uint16_t *)(dst + 0x812f8) = 0xa057;
+        patched = 1;
+    }
+    if(patched) {
+        LOGF("NAOMI BCF0 single board\n");
+    }
+    if(*(uint16_t *)(dst + 0x12180) == 0x2fe6
+        && *(uint16_t *)(dst + 0x12182) == 0x6ef3
+        && *(uint16_t *)(dst + 0x12184) == 0xe1fc
+        && *(uint16_t *)(dst + 0x12186) == 0x2419
+        && *(uint32_t *)(dst + 0x121e8) == 0xa05f7008) {
+        *(uint16_t *)(dst + 0x12180) = 0x6043;
+        *(uint16_t *)(dst + 0x12182) = 0x6453;
+        *(uint16_t *)(dst + 0x12184) = 0x6503;
+        *(uint16_t *)(dst + 0x12186) = SH4_OPCODE_NOP;
+        memcpy(dst + 0x12188, pio_stub, sizeof(pio_stub));
+        *(uint16_t *)(dst + 0x121aa) = 0xe000;
+        patched = 1;
+        LOGF("NAOMI BCF0 cart pio\n");
+    }
+    if(*(uint16_t *)(dst + 0x123e0) == 0x2f86
+        && *(uint16_t *)(dst + 0x123e2) == 0x2fe6
+        && *(uint16_t *)(dst + 0x123e4) == 0x6ef3
+        && *(uint32_t *)(dst + 0x12478) == 0xa05f7404) {
+        *(uint16_t *)(dst + 0x123e0) = 0x6043;
+        *(uint16_t *)(dst + 0x123e2) = 0x6453;
+        *(uint16_t *)(dst + 0x123e4) = 0x6503;
+        *(uint16_t *)(dst + 0x123e6) = SH4_OPCODE_NOP;
+        naomi_dma_stub_apply(dst, 0x123e8);
+        *(uint16_t *)(dst + 0x12414) = 0xe000;
+        patched = 1;
+        LOGF("NAOMI BCF0 cart dma\n");
+    }
+    if(*(uint16_t *)(dst + 0x125ca) == 0xd147
+        && *(uint16_t *)(dst + 0x125ce) == 0x918a
+        && *(uint16_t *)(dst + 0x125d0) == 0x2218
+        && *(uint16_t *)(dst + 0x125d2) == 0x8f15
+        && *(uint16_t *)(dst + 0x125e4) == SH4_OPCODE_NOP
+        && *(uint16_t *)(dst + 0x1262e) == 0x2212
+        && *(uint16_t *)(dst + 0x12634) == 0x2212
+        && *(uint16_t *)(dst + 0x1263a) == 0x2118
+        && *(uint16_t *)(dst + 0x1263c) == 0x8d4d
+        && *(uint16_t *)(dst + 0x1264a) == 0x2212
+        && *(uint16_t *)(dst + 0x12f60) == 0xa016
+        && *(uint16_t *)(dst + 0x12f64) == SH4_OPCODE_NOP
+        && *(uint16_t *)(dst + 0x12f80) == 0x61b2
+        && *(uint16_t *)(dst + 0x12f84) == 0x8b04) {
+        *(uint16_t *)(dst + 0x125ca) = 0xd106;
+        *(uint16_t *)(dst + 0x125ce) = 0x2228;
+        *(uint16_t *)(dst + 0x125d0) = 0x8f16;
+        *(uint16_t *)(dst + 0x125d2) = 0xe200;
+        *(uint32_t *)(dst + 0x125e4) = 0x0c1c124c;
+        *(uint16_t *)(dst + 0x1262e) = SH4_OPCODE_NOP;
+        *(uint16_t *)(dst + 0x12634) = SH4_OPCODE_NOP;
+        *(uint16_t *)(dst + 0x1263c) = SH4_OPCODE_NOP;
+        *(uint16_t *)(dst + 0x1264a) = SH4_OPCODE_NOP;
+        *(uint16_t *)(dst + 0x12f64) = 0xd103;
+        *(uint16_t *)(dst + 0x12f66) = 0x410b;
+        *(uint16_t *)(dst + 0x12f68) = SH4_OPCODE_NOP;
+        *(uint16_t *)(dst + 0x12f6a) = 0xa011;
+        *(uint16_t *)(dst + 0x12f6c) = SH4_OPCODE_NOP;
+        *(uint32_t *)(dst + 0x12f74) = 0x0c0325c0;
+        *(uint16_t *)(dst + 0x12f84) = 0x8bee;
+        patched = 1;
+        LOGF("NAOMI BCF0 cart done\n");
+    }
+    if(*(uint32_t *)(dst + 0xc0438) == 0x0c0e13e0
+        && *(uint32_t *)(dst + 0xc15ac) == 0xa05f6900
+        && *(uint16_t *)(dst + 0xc13d4) == SH4_OPCODE_NOP
+        && *(uint16_t *)(dst + 0xc13de) == SH4_OPCODE_NOP) {
+        *(uint16_t *)(dst + 0xc13d4) = 0xd175;
+        *(uint16_t *)(dst + 0xc13d6) = 0xe250;
+        *(uint16_t *)(dst + 0xc13d8) = 0x4208;
+        *(uint16_t *)(dst + 0xc13da) = 0x7210;
+        *(uint16_t *)(dst + 0xc13dc) = 0x2212;
+        *(uint16_t *)(dst + 0xc13de) = 0xa000;
+        *(uint32_t *)(dst + 0xc0438) = 0x0c0e13d4;
+        patched = 1;
+        LOGF("NAOMI BCF0 irq ack\n");
+    }
+    if(*(uint16_t *)(dst + 0x12c08) == 0x9219
+        && *(uint16_t *)(dst + 0x12c0a) == 0x212b
+        && *(uint16_t *)(dst + 0x12c0c) == 0x2312) {
+        *(uint16_t *)(dst + 0x12c0a) = SH4_OPCODE_NOP;
+        *(uint16_t *)(dst + 0x12c0c) = SH4_OPCODE_NOP;
+        patched = 1;
+        LOGF("NAOMI BCF0 g1 irq\n");
+    }
+    if(*(uint16_t *)(dst + 0x84e60) == 0x2fe6
+        && *(uint16_t *)(dst + 0x84e62) == 0x6ef3
+        && *(uint32_t *)(dst + 0x84ea0) == 0xa05f74b8) {
+        *(uint16_t *)(dst + 0x84e60) = SH4_OPCODE_RTS;
+        *(uint16_t *)(dst + 0x84e62) = SH4_OPCODE_NOP;
+        patched = 1;
+        LOGF("NAOMI BCF0 g1 setup\n");
+    }
+    if(*(uint16_t *)(dst + 0x84ec0) == 0x2fe6
+        && *(uint16_t *)(dst + 0x84ec2) == 0x6ef3
+        && *(uint32_t *)(dst + 0x84efc) == 0xa05f74b8) {
+        *(uint16_t *)(dst + 0x84ec0) = SH4_OPCODE_RTS;
+        *(uint16_t *)(dst + 0x84ec2) = SH4_OPCODE_NOP;
+        patched = 1;
+    }
+    if(*(uint16_t *)(dst + 0x12af2) == 0xd154
+        && *(uint16_t *)(dst + 0x12af6) == 0x2122
+        && *(uint32_t *)(dst + 0x12c44) == 0xa05f7490) {
+        *(uint16_t *)(dst + 0x12af2) = 0xa008;
+        *(uint16_t *)(dst + 0x12af4) = SH4_OPCODE_NOP;
+        patched = 1;
+        LOGF("NAOMI BCF0 g1 timing\n");
+    }
+    if(*(uint16_t *)(dst + 0x12828) == 0xd12a
+        && *(uint16_t *)(dst + 0x1282a) == 0x410b
+        && *(uint16_t *)(dst + 0x1282c) == 0x6ef3) {
+        *(uint16_t *)(dst + 0x1282a) = 0xa049;
+        patched = 1;
+        LOGF("NAOMI BCF0 rom check\n");
+    }
+    if(*(uint16_t *)(dst + 0x12b18) == 0xd14f
+        && *(uint32_t *)(dst + 0x12c58) == 0x00400000) {
+        *(uint32_t *)(dst + 0x12c58) = 0x00800000;
+        patched = 1;
+        LOGF("NAOMI BCF0 flash base\n");
+    }
+    if(*(uint16_t *)(dst + 0x12b64) == 0x4b0b
+        && *(uint16_t *)(dst + 0x12b66) == 0xe620) {
+        *(uint16_t *)(dst + 0x12b66) = 0xe618;
+        patched = 1;
+    }
+    if(*(uint16_t *)(dst + 0x12b76) == 0x410b
+        && *(uint16_t *)(dst + 0x12b7a) == 0xc350) {
+        *(uint16_t *)(dst + 0x12b7a) = SH4_OPCODE_NOP;
+        patched = 1;
+    }
+    if(*(uint16_t *)(dst + 0x12b98) == 0x480b
+        && *(uint16_t *)(dst + 0x12b9c) == 0xc350) {
+        *(uint16_t *)(dst + 0x12b9c) = SH4_OPCODE_NOP;
+        patched = 1;
+    }
+    if(*(uint16_t *)(dst + 0x44fe0) == 0x2fe6
+        && *(uint16_t *)(dst + 0x44fe2) == 0x6ef3
+        && *(uint16_t *)(dst + 0x44fe4) == 0xc350
+        && *(uint16_t *)(dst + 0x44fe6) == 0xaffe) {
+        *(uint16_t *)(dst + 0x44fe0) = SH4_OPCODE_RTS;
+        *(uint16_t *)(dst + 0x44fe2) = SH4_OPCODE_NOP;
+        patched = 1;
+        LOGF("NAOMI BCF0 flash halt\n");
+    }
+    if(size > 0xc270a
+        && *(uint16_t *)(dst + 0xc2702) == 0x5011
+        && *(uint16_t *)(dst + 0xc2704) == 0x8806
+        && *(uint16_t *)(dst + 0xc2706) == 0x8901
+        && *(uint16_t *)(dst + 0xc2708) == 0xaffe
+        && *(uint16_t *)(dst + 0xc270a) == SH4_OPCODE_NOP) {
+        *(uint16_t *)(dst + 0xc2708) = SH4_OPCODE_NOP;
+        patched = 1;
+        LOGF("NAOMI BCF0 game ready\n");
+    }
+    return patched;
+}
+
+static int naomi_bcf0_test(uint8_t *dst, uint32_t size) {
+    int patched = 0;
+
+    if(PHYS_ADDR((uint32_t)dst) != 0x0c180000 || size <= 0x12680) {
+        return 0;
+    }
+    if(*(uint16_t *)(dst + 0x1257c) == 0xd340
+        && *(uint16_t *)(dst + 0x1257e) == 0x9479
+        && *(uint32_t *)(dst + 0x12680) == 0xa05f7490) {
+        *(uint16_t *)(dst + 0x1257c) = 0xa009;
+        *(uint16_t *)(dst + 0x1257e) = SH4_OPCODE_NOP;
+        patched = 1;
+        LOGF("NAOMI BCF0 test g1\n");
+    }
+    if(*(uint16_t *)(dst + 0x125a8) == 0xd23c
+        && *(uint32_t *)(dst + 0x1269c) == 0x00400000) {
+        *(uint32_t *)(dst + 0x1269c) = 0x00800000;
+        patched = 1;
+        LOGF("NAOMI BCF0 test flash\n");
+    }
+    if(*(uint16_t *)(dst + 0x125bc) == 0xd23a
+        && *(uint16_t *)(dst + 0x125be) == 0xe620) {
+        *(uint16_t *)(dst + 0x125be) = 0xe618;
+        patched = 1;
+    }
+    if(*(uint16_t *)(dst + 0x125dc) == 0x8b00
+        && *(uint16_t *)(dst + 0x125de) == 0xc350) {
+        *(uint16_t *)(dst + 0x125de) = SH4_OPCODE_NOP;
+        patched = 1;
+    }
+    if(*(uint16_t *)(dst + 0x125ec) == 0x8900
+        && *(uint16_t *)(dst + 0x125ee) == 0xc350) {
+        *(uint16_t *)(dst + 0x125ee) = SH4_OPCODE_NOP;
+        patched = 1;
+    }
+    if(*(uint16_t *)(dst + 0x11faa) == 0xd129
+        && *(uint16_t *)(dst + 0x11fac) == 0x6753
+        && *(uint16_t *)(dst + 0x11fae) == 0x6373
+        && *(uint16_t *)(dst + 0x11fb0) == 0x4329
+        && *(uint32_t *)(dst + 0x1205c) == 0xa05f7000) {
+        *(uint16_t *)(dst + 0x11faa) = 0xa001;
+        *(uint16_t *)(dst + 0x11fac) = SH4_OPCODE_NOP;
+        *(uint16_t *)(dst + 0x11fb0) = 0x6043;
+        *(uint16_t *)(dst + 0x11fb2) = 0x6453;
+        *(uint16_t *)(dst + 0x11fb4) = 0x6503;
+        *(uint16_t *)(dst + 0x11fb6) = SH4_OPCODE_NOP;
+        memcpy(dst + 0x11fb8, pio_stub, sizeof(pio_stub));
+        *(uint16_t *)(dst + 0x11fda) = 0xe000;
+        patched = 1;
+        LOGF("NAOMI BCF0 test pio\n");
+    }
+    if(*(uint32_t *)(dst + 0x21a38) == 0xa1008000
+        && *(uint32_t *)(dst + 0x21a3c) == 0xa1020000
+        && *(uint32_t *)(dst + 0x21a40) == 0xa1040000
+        && *(uint32_t *)(dst + 0x21a44) == 0xa1060000) {
+        *(uint32_t *)(dst + 0x21a38) = 0x0c210000;
+        *(uint32_t *)(dst + 0x21a3c) = 0x0c210100;
+        *(uint32_t *)(dst + 0x21a40) = 0x0c210200;
+        *(uint32_t *)(dst + 0x21a44) = 0x0c210300;
+        patched = 1;
+        LOGF("NAOMI BCF0 test g2\n");
+    }
+    if(size > 0x67010
+        && *(uint32_t *)(dst + 0x1e5cc) == 0xa5000000
+        && *(uint32_t *)(dst + 0x62bb0) == 0xa5000000
+        && *(uint32_t *)(dst + 0x64744) == 0xa5000000
+        && *(uint32_t *)(dst + 0x64d08) == 0xa5000000
+        && *(uint32_t *)(dst + 0x67010) == 0xa5000000) {
+        *(uint32_t *)(dst + 0x1e5cc) = 0x0c300000;
+        *(uint32_t *)(dst + 0x62bb0) = 0x0c300000;
+        *(uint32_t *)(dst + 0x64744) = 0x0c300000;
+        *(uint32_t *)(dst + 0x64d08) = 0x0c300000;
+        *(uint32_t *)(dst + 0x67010) = 0x0c300000;
+        patched = 1;
+        LOGF("NAOMI BCF0 test a5\n");
+    }
+    if(size > 0x62a8a
+        && *(uint16_t *)(dst + 0x62a82) == 0x6032
+        && *(uint16_t *)(dst + 0x62a84) == 0x8806
+        && *(uint16_t *)(dst + 0x62a86) == 0x8901
+        && *(uint16_t *)(dst + 0x62a88) == 0xaffe
+        && *(uint16_t *)(dst + 0x62a8a) == SH4_OPCODE_NOP) {
+        *(uint16_t *)(dst + 0x62a88) = SH4_OPCODE_NOP;
+        patched = 1;
+        LOGF("NAOMI BCF0 test ready\n");
+    }
+    return patched;
+}
+
 /* Rewrite cart reads in loaded code to gdGdcCartRead. Game-specific overlays
  * run first; Jambo/Crazy Taxi return without the generic scan. */
 void naomi_patch_cart_read(uint8_t *dst, uint32_t size) {
@@ -1364,6 +1776,14 @@ void naomi_patch_cart_read(uint8_t *dst, uint32_t size) {
     }
     dcache_inval_range(caddr, size);
     dst = (uint8_t *)caddr;
+    if(naomi->game_id == NAOMI_ID_BCF0) {
+        if(naomi_bcf0_game(dst, size)) {
+            patched = 1;
+        }
+        if(naomi_bcf0_test(dst, size)) {
+            patched = 1;
+        }
+    }
     if(naomi->game_id == NAOMI_ID_BAL1
         && PHYS_ADDR((uint32_t)dst) == 0x0c020000
         && size > 0x97e) {
@@ -1740,6 +2160,13 @@ void naomi_patch_cart_read(uint8_t *dst, uint32_t size) {
     }
     if(naomi->game_id == NAOMI_ID_BGD1) {
         naomi_bgd1_test_enter(dst, size);
+    }
+    if(naomi->game_id == NAOMI_ID_BDB1
+        && PHYS_ADDR((uint32_t)dst) == 0x0c020000) {
+        naomi_bdb1_cart(dst, size);
+    }
+    if(naomi->game_id == NAOMI_ID_BCJ0) {
+        naomi_bcj0_test(dst, size);
     }
     /* Generic scan: PIO, DMA, G1 wait/kick, cart window memcpy. */
     w = (uint16_t *)dst;

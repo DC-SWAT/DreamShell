@@ -20,6 +20,8 @@
 #define NAOMI_ID_BDG0 NAOMI_ID('B', 'D', 'G', '0') /* Wild Riders */
 #define NAOMI_ID_BGD1 NAOMI_ID('B', 'G', 'D', '1') /* Club Kart */
 #define NAOMI_ID_BHL0 NAOMI_ID('B', 'H', 'L', '0') /* Club Kart 2003 */
+#define NAOMI_ID_BDB1 NAOMI_ID('B', 'D', 'B', '1') /* Club Kart 2003 Prototype Set 2 */
+#define NAOMI_ID_BGRB NAOMI_ID('B', 'G', 'R', 'B') /* Club Kart Prize Version B */
 #define NAOMI_ID_BFFA NAOMI_ID('B', 'F', 'F', 'A') /* Initial D */
 #define NAOMI_ID_BFKA NAOMI_ID('B', 'F', 'K', 'A') /* Initial D 2 Japan */
 #define NAOMI_ID_BFSA NAOMI_ID('B', 'F', 'S', 'A') /* Initial D 2 Export */
@@ -35,6 +37,8 @@
 #define NAOMI_ID_BDF0 NAOMI_ID('B', 'D', 'F', '0') /* Monkey Ball */
 #define NAOMI_ID_BCW0 NAOMI_ID('B', 'C', 'W', '0') /* Heavy Metal Geomatrix */
 #define NAOMI_ID_BCQ0 NAOMI_ID('B', 'C', 'Q', '0') /* Alien Front */
+#define NAOMI_ID_BCJ0 NAOMI_ID('B', 'C', 'J', '0') /* Tokyo Bus Guide */
+#define NAOMI_ID_BCF0 NAOMI_ID('B', 'C', 'F', '0') /* F355 Challenge Twin */
 #define NAOMI_M2_OVERLAY_OFF         0x400000
 
 typedef struct naomi_state {
@@ -43,6 +47,7 @@ typedef struct naomi_state {
     bool test;
     bool have_win;
     bool aw;
+    bool ck;
 } naomi_state_t;
 
 naomi_state_t *get_naomi(void);
@@ -83,6 +88,10 @@ void naomi_cart_read_sync(gdc_cart_read_params_t *params);
 void naomi_cart_win_read(void *dst, uint32_t size, uint32_t file_base);
 void naomi_cart_stack_setup(void);
 void naomi_patch_cart_read(uint8_t *dst, uint32_t size);
+#ifdef HAVE_NAOMI_FFB
+void naomi_jvs_ffb_patch(uint8_t *dst, uint32_t size);
+void naomi_midi_ffb_patch(uint8_t *dst, uint32_t size);
+#endif
 void naomi_mie_fw_hold(uint8_t *dst, uint32_t size);
 int naomi_is_aw_stub(uint8_t *dst, uint32_t size);
 void naomi_aw_patch_stub(uint8_t *dst, uint32_t size);
