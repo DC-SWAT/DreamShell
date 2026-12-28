@@ -845,6 +845,13 @@ static void update_pedal_bar_ui(Rectangle *fill, Rectangle *bg,
     TSU_DrawableSetTranslate((Drawable *)fill, &pos);
 }
 
+static uint16_t player_sw_visible(uint16_t raw) {
+    if(!mie_jvs_is_type2()) {
+        return raw;
+    }
+    return (uint16_t)(raw & ~MIE_JVS_DRIVE_SW_MASK);
+}
+
 static void player_detail_text(char *linebuf, size_t len, const mie_jvs_player_sw_t *sw) {
     size_t n = 0;
 
@@ -946,6 +953,8 @@ static void update_monitor_panel(const mie_state_t *st, int norm_w, int norm_a, 
     char line[MIE_LINE_MAX];
     char btns[64];
     char detail[64];
+    mie_jvs_player_sw_t p1_view;
+    mie_jvs_player_sw_t p2_view;
 
     if(!st) {
         return;
@@ -989,18 +998,24 @@ static void update_monitor_panel(const mie_state_t *st, int norm_w, int norm_a, 
     }
 
     if(self.p1_label) {
-        snprintf(line, sizeof(line), "buttons 0x%04x", st->jvs.p1.raw);
+        snprintf(line, sizeof(line), "buttons 0x%04x",
+                 player_sw_visible(st->jvs.p1.raw));
         TSU_LabelSetText(self.p1_label, line);
     }
     if(self.p2_label) {
-        snprintf(line, sizeof(line), "buttons 0x%04x", st->jvs.p2.raw);
+        snprintf(line, sizeof(line), "buttons 0x%04x",
+                 player_sw_visible(st->jvs.p2.raw));
         TSU_LabelSetText(self.p2_label, line);
     }
-    player_detail_text(detail, sizeof(detail), &st->jvs.p1);
+    p1_view = st->jvs.p1;
+    p1_view.raw = player_sw_visible(p1_view.raw);
+    player_detail_text(detail, sizeof(detail), &p1_view);
     if(self.p1_detail) {
         TSU_LabelSetText(self.p1_detail, detail);
     }
-    player_detail_text(detail, sizeof(detail), &st->jvs.p2);
+    p2_view = st->jvs.p2;
+    p2_view.raw = player_sw_visible(p2_view.raw);
+    player_detail_text(detail, sizeof(detail), &p2_view);
     if(self.p2_detail) {
         TSU_LabelSetText(self.p2_detail, detail);
     }
