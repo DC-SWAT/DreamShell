@@ -75,6 +75,7 @@ static void VirtKeyboardDraw(void *da_event, void *param, int action);
 #define VKB_TRIG_RIGHT 2
 #define VKB_TRIG_LEFT 4
 #define VKB_TRIG_BOTH (VKB_TRIG_RIGHT | VKB_TRIG_LEFT)
+#define VKB_TRIG_PRESS 192
 #define VKB_Z 460.0f
 #define VKB_Z_BOX 461.0f
 #define VKB_Z_FRAME 462.0f
@@ -705,7 +706,7 @@ static void VirtKeyboardEvent(void *ds_event, void *param, int action) {
 						break;
 					case 2: // rtrig
 					
-						if(event->jaxis.value) {
+						if(event->jaxis.value >= VKB_TRIG_PRESS) {
 							vkb.cur_joy_state |= VKB_TRIG_RIGHT;
 							VirtKeyboardSetSurface(VIRT_KB_SURFACE_KEYS_CAPS);
 						}
@@ -719,7 +720,7 @@ static void VirtKeyboardEvent(void *ds_event, void *param, int action) {
 						break;
 					case 3: //ltrig
 
-						if(event->jaxis.value) {
+						if(event->jaxis.value >= VKB_TRIG_PRESS) {
 							vkb.cur_joy_state |= VKB_TRIG_LEFT;
 							VirtKeyboardSetSurface(VIRT_KB_SURFACE_NUMS);
 						}
