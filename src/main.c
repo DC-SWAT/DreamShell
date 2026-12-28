@@ -166,6 +166,23 @@ static void *mie_fw_init_thread(void *param) {
 	settings = GetSettings();
 	mie_analog_calib_set(&settings->analog);
 	ApplyJvsButtonMap(settings->jvs_map);
+	if(!mie_jvs_is_type2()) {
+		return NULL;
+	}
+	if(!mie_ffb_set_profile(MIE_FFB_PROFILE_18WHEELER)) {
+	// if(!mie_ffb_set_profile(MIE_FFB_PROFILE_F355)) {
+		dbglog(DBG_ERROR, "DS_ERROR: FFB profile rejected\n");
+		return NULL;
+	}
+	if(!mie_ffb_start(80)) {
+		dbglog(DBG_ERROR, "DS_ERROR: FFB start failed\n");
+		return NULL;
+	}
+	if(!mie_ffb_set_spring(6, MIE_FFB_SPRING_LIGHT)) {
+		dbglog(DBG_ERROR, "DS_ERROR: FFB spring set failed\n");
+		return NULL;
+	}
+	dbglog(DBG_INFO, "DS_OK: FFB initialized\n");
 	return NULL;
 }
 

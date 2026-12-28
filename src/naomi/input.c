@@ -43,11 +43,17 @@ int JvsMapSrcDown(const mie_jvs_inputs_t *jvs, int src) {
 
     if(src < DS_JVS_MAP_PLAYER) {
         bit = (uint16_t)(1u << jvs_player_bit_num[src]);
+        if((bit & MIE_JVS_DRIVE_SW_MASK) && mie_jvs_is_type2()) {
+            return 0;
+        }
         return (jvs->p1.raw & bit) != 0;
     }
 
     if(src < DS_JVS_MAP_PANEL) {
         bit = (uint16_t)(1u << jvs_player_bit_num[src - DS_JVS_MAP_PLAYER]);
+        if((bit & MIE_JVS_DRIVE_SW_MASK) && mie_jvs_is_type2()) {
+            return 0;
+        }
         return (jvs->p2.raw & bit) != 0;
     }
 
@@ -301,10 +307,9 @@ static const uint16_t jvs_player_pad[DS_JVS_MAP_PLAYER] = {
     CONT_DPAD_RIGHT,
     CONT_B,
     CONT_X,
-    0, 0, 0, 0, 0,
-    0,
-    0,
     CONT_A,
+    CONT_Y,
+    0, 0, 0, 0, 0, 0,
     CONT_Z
 };
 
