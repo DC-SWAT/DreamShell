@@ -1776,6 +1776,9 @@ void naomi_patch_cart_read(uint8_t *dst, uint32_t size) {
     }
     dcache_inval_range(caddr, size);
     dst = (uint8_t *)caddr;
+#ifdef HAVE_NAOMI_FFB
+    naomi_jvs_ffb_patch(dst, size);
+#endif
     if(naomi->game_id == NAOMI_ID_BCF0) {
         if(naomi_bcf0_game(dst, size)) {
             patched = 1;
@@ -1979,6 +1982,9 @@ void naomi_patch_cart_read(uint8_t *dst, uint32_t size) {
         naomi_dma_stub_apply(dst, 0xf4640);
         naomi_dma_stub_apply(dst, 0xf46a0);
         memcpy(dst + 0xf4780, ready, sizeof(ready));
+#ifdef HAVE_NAOMI_FFB
+        naomi_midi_ffb_patch(dst, size);
+#endif
         dcache_flush_range(caddr, size);
         icache_flush_range(caddr, size);
         LOGF("NAOMI BEE0 cart stubs applied\n");
@@ -2143,6 +2149,9 @@ void naomi_patch_cart_read(uint8_t *dst, uint32_t size) {
         if(naomi_id_jvs_spec(dst, size)) {
             LOGF("NAOMI Initial D JVS spec check skipped\n");
         }
+#ifdef HAVE_NAOMI_FFB
+        naomi_midi_ffb_patch(dst, size);
+#endif
         if(size > 0x100000) {
             naomi_id_test_enter(dst, size);
         }
