@@ -223,10 +223,14 @@ static int ds_sfx_play_stream(ds_sfx_t sfx) {
 }
 
 void ds_sfx_preload(void) {
-	ds_sfx_t init_sfx[] = {DS_SFX_CLICK, DS_SFX_CLICK2, DS_SFX_SLIDE};
+	ds_sfx_t init_sfx[] = {DS_SFX_CLICK, DS_SFX_CLICK2, DS_SFX_SLIDE, DS_SFX_COIN};
 	int init_count = sizeof(init_sfx) / sizeof(init_sfx[0]);
 
 	for(int i = 0; i < init_count; i++) {
+		if(init_sfx[i] == DS_SFX_COIN && is_dreamcast()) {
+			continue;
+		}
+
 		if(!ds_sfx_is_enabled(init_sfx[i])) {
 			continue;
 		}
