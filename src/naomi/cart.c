@@ -9,10 +9,8 @@
 
 #include <stdalign.h>
 #include <string.h>
-#include <arch/cache.h>
 #include <dc/asic.h>
-#include <dc/g1ata.h>
-#include <dc/memory.h>
+#include <dc/g1bus.h>
 #include <kos/irq.h>
 #include <kos/sem.h>
 #include <kos/thread.h>
@@ -21,33 +19,12 @@
 
 #define CART_IN16(addr)  (*(volatile uint16_t *)(addr))
 #define CART_OUT16(addr, data) do { *(volatile uint16_t *)(addr) = (uint16_t)(data); } while(0)
-#define CART_IN32(addr)  (*(volatile uint32_t *)(addr))
 #define CART_OUT32(addr, data) do { *(volatile uint32_t *)(addr) = (data); } while(0)
 
-#define G1_ATA_DMA_ADDRESS      0xA05F7404
-#define G1_ATA_DMA_LENGTH       0xA05F7408
-#define G1_ATA_DMA_DIRECTION    0xA05F740C
-#define G1_ATA_DMA_ENABLE       0xA05F7414
-#define G1_ATA_DMA_STATUS       0xA05F7418
-#define G1_ATA_DMA_LENGTH_STAT  0xA05F74F8
-#define G1_RRC                  0xA05F7480
-#define G1_RWC                  0xA05F7484
-#define G1_FRC                  0xA05F7488
-#define G1_FWC                  0xA05F748C
-#define G1_ATA_PIO_RACCESS_WAIT 0xA05F7490
-#define G1_ATA_PIO_WACCESS_WAIT 0xA05F7494
-#define G1_ATA_DMA_RACCESS_WAIT 0xA05F74A0
-#define G1_ATA_DMA_WACCESS_WAIT 0xA05F74A4
-#define G1_CRDYC                0xA05F74B4
-#define G1_DMA_TO_MEMORY        1
-
-#define CART_G1_ATA_PIO      0x00000222
-#define CART_G1_ATA_DMA      0x00001001
 #define CART_G1_WAIT_ROM     0x00000600
 #define CART_G1_WAIT_FLASH   0x00000200
 #define CART_G1_WAIT_PIO     0x00000511
 #define CART_G1_WAIT_DMA     0x00001006
-#define CART_G1_CRDYC_ATA    0x00000001
 #define CART_DMA_MAX         (0xFFFF * NAOMI_CART_DMA_UNIT)
 #define CART_PROBE_STEP      NAOMI_CART_PROBE_STEP
 #define CART_HDR_SCAN_MAX    NAOMI_CART_HDR_SCAN_MAX
@@ -93,13 +70,10 @@ static uint32_t cart_wait_gdwc = CART_G1_WAIT_DMA;
 static bool cart_m4_pio;
 static volatile int cart_dma_in_progress;
 static volatile int cart_dma_err;
-static int cart_dma_irq_hooked;
+static int cart_dma_hnd = -1;
 static semaphore_t cart_dma_done = SEM_INITIALIZER(0);
-static asic_evt_handler_entry_t cart_old_dma_irq;
-static asic_evt_handler_entry_t cart_old_dma_over;
-static asic_evt_handler_entry_t cart_old_dma_ill;
 
-static void cart_g1_ata_mode(void);
+static void cart_g1_release(void);
 static void cart_pio_begin(void);
 static bool cart_rom_alive(void);
 static bool cart_probe_hdr(const uint8_t *buf);
@@ -107,63 +81,48 @@ static bool cart_probe_empty(const uint8_t *buf);
 static bool cart_probe_fetch(uint32_t addr, uint8_t *buf, uint32_t flags);
 
 static bool cart_lock(void) {
-    if(g1_ata_mutex_lock() != 0) {
+    if(g1bus_lock() != 0) {
         return false;
     }
     cart_pio_begin();
     if(!cart_rom_alive()) {
-        cart_g1_ata_mode();
-        g1_ata_mutex_unlock();
+        cart_g1_release();
+        g1bus_unlock();
         return false;
     }
     return true;
 }
 
-static void cart_g1_stop_dma(void) {
-    CART_OUT32(G1_ATA_DMA_STATUS, 0);
-    CART_OUT32(G1_ATA_DMA_ENABLE, 0);
-}
-
-static void cart_dma_irq_fwd(const asic_evt_handler_entry_t *old, uint32_t code) {
-    if(old->hdl) {
-        old->hdl(code, old->data);
-    }
-}
-
 static void cart_dma_irq_hnd(uint32_t code, void *data) {
     (void)data;
 
-    if(cart_dma_in_progress) {
-        cart_dma_err = (code != ASIC_EVT_GD_DMA);
-        cart_dma_in_progress = 0;
-        sem_signal(&cart_dma_done);
-        thd_schedule(true);
+    if(!cart_dma_in_progress) {
         return;
     }
-    if(code == ASIC_EVT_GD_DMA) {
-        cart_dma_irq_fwd(&cart_old_dma_irq, code);
-    }
-    else if(code == ASIC_EVT_GD_DMA_OVERRUN) {
-        cart_dma_irq_fwd(&cart_old_dma_over, code);
-    }
-    else {
-        cart_dma_irq_fwd(&cart_old_dma_ill, code);
-    }
+
+    cart_dma_err = (code != ASIC_EVT_GD_DMA);
+    cart_dma_in_progress = 0;
+    sem_signal(&cart_dma_done);
+    thd_schedule(true);
 }
 
-static void cart_dma_irq_hook(void) {
-    if(cart_dma_irq_hooked) {
+int naomi_cart_init(void) {
+    if(cart_dma_hnd >= 0) {
+        return 0;
+    }
+    cart_dma_hnd = g1bus_dma_handler_add(cart_dma_irq_hnd, NULL);
+    if(cart_dma_hnd < 0) {
+        return -1;
+    }
+    return 0;
+}
+
+void naomi_cart_shutdown(void) {
+    if(cart_dma_hnd < 0) {
         return;
     }
-    cart_old_dma_irq = asic_evt_set_handler(ASIC_EVT_GD_DMA, cart_dma_irq_hnd, NULL);
-    cart_old_dma_over = asic_evt_set_handler(ASIC_EVT_GD_DMA_OVERRUN, cart_dma_irq_hnd, NULL);
-    cart_old_dma_ill = asic_evt_set_handler(ASIC_EVT_GD_DMA_ILLADDR, cart_dma_irq_hnd, NULL);
-    if(cart_old_dma_irq.hdl == NULL) {
-        asic_evt_enable(ASIC_EVT_GD_DMA, ASIC_IRQB);
-        asic_evt_enable(ASIC_EVT_GD_DMA_OVERRUN, ASIC_IRQB);
-        asic_evt_enable(ASIC_EVT_GD_DMA_ILLADDR, ASIC_IRQB);
-    }
-    cart_dma_irq_hooked = 1;
+    g1bus_dma_handler_remove(cart_dma_hnd);
+    cart_dma_hnd = -1;
 }
 
 static bool cart_dma_abort(void) {
@@ -174,7 +133,7 @@ static bool cart_dma_abort(void) {
         done = !cart_dma_in_progress;
         if(!done) {
             cart_dma_in_progress = 0;
-            cart_g1_stop_dma();
+            g1bus_dma_abort();
         }
     }
     if(done) {
@@ -191,14 +150,10 @@ static bool cart_dma_wait(void) {
 }
 
 static void cart_g1_apply_waits(void) {
-    CART_OUT32(G1_RRC, cart_wait_rrc);
-    CART_OUT32(G1_RWC, cart_wait_rwc);
-    CART_OUT32(G1_FRC, cart_wait_frc);
-    CART_OUT32(G1_FWC, cart_wait_fwc);
-    CART_OUT32(G1_ATA_PIO_RACCESS_WAIT, cart_wait_crc);
-    CART_OUT32(G1_ATA_PIO_WACCESS_WAIT, cart_wait_cwc);
-    CART_OUT32(G1_ATA_DMA_RACCESS_WAIT, cart_wait_gdrc);
-    CART_OUT32(G1_ATA_DMA_WACCESS_WAIT, cart_wait_gdwc);
+    g1bus_timing_rom(cart_wait_rrc, cart_wait_rwc);
+    g1bus_timing_flash(cart_wait_frc, cart_wait_fwc);
+    g1bus_timing_pio(cart_wait_crc, cart_wait_cwc);
+    g1bus_timing_dma(cart_wait_gdrc, cart_wait_gdwc);
 }
 
 static void cart_dma_hold(void) {
@@ -211,23 +166,18 @@ static void cart_fpga_idle(void) {
     cart_dma_hold();
 }
 
-static void cart_g1_ata_mode(void) {
-    cart_g1_stop_dma();
+static void cart_g1_release(void) {
+    g1bus_dma_abort();
     cart_fpga_idle();
-    CART_OUT32(G1_ATA_PIO_RACCESS_WAIT, CART_G1_ATA_PIO);
-    CART_OUT32(G1_ATA_PIO_WACCESS_WAIT, CART_G1_ATA_PIO);
-    CART_OUT32(G1_ATA_DMA_RACCESS_WAIT, CART_G1_ATA_DMA);
-    CART_OUT32(G1_ATA_DMA_WACCESS_WAIT, CART_G1_ATA_DMA);
-    CART_OUT32(G1_CRDYC, CART_G1_CRDYC_ATA);
 }
 
 static void cart_unlock(void) {
-    cart_g1_ata_mode();
-    g1_ata_mutex_unlock();
+    cart_g1_release();
+    g1bus_unlock();
 }
 
 static void cart_pio_begin(void) {
-    cart_g1_stop_dma();
+    g1bus_dma_abort();
     cart_g1_apply_waits();
     cart_fpga_idle();
     cart_m4_pio = cart_m4_id_ok(cart_reg_in(NAOMI_CART_M4_ID));
@@ -334,33 +284,30 @@ static size_t cart_pio_read_locked(uint32_t offset, uint8_t *dst, size_t len,
 }
 
 static bool cart_dma_start(void *dst, size_t len) {
-    uint32_t addr;
-
     if(!len || (len & (NAOMI_CART_DMA_UNIT - 1))) {
         return false;
     }
 
-    addr = (uint32_t)dst & MEM_AREA_CACHE_MASK & ~(NAOMI_CART_DMA_UNIT - 1);
-
-    cart_dma_irq_hook();
+    if(cart_dma_hnd < 0) {
+        return false;
+    }
     cart_dma_err = 0;
 
     {
         irq_disable_scoped();
         cart_dma_in_progress = 1;
-        CART_OUT32(G1_ATA_DMA_ADDRESS, addr);
-        CART_OUT32(G1_ATA_DMA_LENGTH, (uint32_t)len);
-        CART_OUT32(G1_ATA_DMA_DIRECTION, G1_DMA_TO_MEMORY);
-        CART_OUT32(G1_ATA_DMA_ENABLE, 1);
-        CART_OUT32(G1_ATA_DMA_STATUS, 1);
+        if(g1bus_dma_start(dst, len, true)) {
+            cart_dma_in_progress = 0;
+            return false;
+        }
     }
 
     if(!cart_dma_wait()) {
         return false;
     }
 
-    CART_OUT32(G1_ATA_DMA_ENABLE, 0);
-    if(CART_IN32(G1_ATA_DMA_LENGTH_STAT) != (uint32_t)len) {
+    g1bus_dma_abort();
+    if(g1bus_dma_transferred() != len) {
         return false;
     }
 
@@ -389,7 +336,6 @@ static size_t cart_dma_read_locked(uint32_t offset, uint8_t *dst, size_t len,
         }
         chunk &= ~(NAOMI_CART_DMA_UNIT - 1);
 
-        dcache_inval_range((uintptr_t)(dst + done), chunk);
         cart_dma_set_count((uint16_t)(chunk / NAOMI_CART_DMA_UNIT));
         cart_dma_set_offset(dma_flags |
             ((offset + done) & NAOMI_CART_ADDR_MASK));

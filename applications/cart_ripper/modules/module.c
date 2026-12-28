@@ -592,6 +592,7 @@ void CartRipperApp_Init(App_t *app) {
     GUI_WidgetSetEnabled(self.cancel_btn, 0);
     GUI_WidgetSetEnabled(self.start_btn, 0);
     GUI_WidgetSetEnabled(self.launch_btn, 0);
+    naomi_cart_init();
 }
 
 void CartRipperApp_Open(App_t *app) {
@@ -608,6 +609,7 @@ void CartRipperApp_Shutdown(App_t *app) {
             self.app->thd = NULL;
         }
     }
+    naomi_cart_shutdown();
 }
 
 void CartRipperApp_Refresh(GUI_Widget *widget) {

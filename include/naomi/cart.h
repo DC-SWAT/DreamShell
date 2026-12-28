@@ -227,6 +227,8 @@ static inline bool naomi_cart_header_encrypted(const naomi_cart_header_t *hdr) {
 }
 
 #ifndef _ISO_LOADER_H
+int naomi_cart_init(void);
+void naomi_cart_shutdown(void);
 size_t naomi_cart_pio_read(uint32_t offset, void *dst, size_t len, uint32_t flags);
 size_t naomi_cart_dma_read(uint32_t offset, void *dst, size_t len, uint32_t flags);
 size_t naomi_cart_read_ex(uint32_t offset, void *dst, size_t len, uint32_t flags);
