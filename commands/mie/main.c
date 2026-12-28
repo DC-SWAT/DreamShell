@@ -8,6 +8,84 @@
 #include "ds.h"
 #include <dc/maple/mie.h>
 
+#define MIE_CMD_FFB_POWER_DEFAULT   60
+#define MIE_CMD_FFB_POWER_MAX       100
+#define MIE_CMD_FFB_GAIN_DEFAULT    10
+#define MIE_CMD_FFB_GAIN_MAX        15
+#define MIE_CMD_FFB_SPEED_MAX       3
+#define MIE_CMD_FFB_DAMPER_OFF      0x80
+#define MIE_CMD_FFB_BYTE_MAX        255
+#define MIE_CMD_FFB_RUMBLE_MAX      63
+#define MIE_CMD_FFB_TORQUE_MAX      7
+#define MIE_CMD_FFB_DRIVE_MAX       7
+#define MIE_CMD_FFB_RALLY_MAX       63
+#define MIE_CMD_READY_WAIT_MS       15000
+#define MIE_CMD_READY_POLL_MS       50
+
+static const mie_ffb_profile_t mie_cmd_ffb_ids[] = {
+    MIE_FFB_PROFILE_F355,
+    MIE_FFB_PROFILE_18WHEELER,
+    // MIE_FFB_PROFILE_TOKYO_BUS,
+    // MIE_FFB_PROFILE_JAMBO,
+    MIE_FFB_PROFILE_RALLY2,
+    MIE_FFB_PROFILE_NASCAR,
+    MIE_FFB_PROFILE_DAYTONA2
+    // MIE_FFB_PROFILE_SCUD,
+    // MIE_FFB_PROFILE_DIRT_DEVILS,
+    // MIE_FFB_PROFILE_ECA,
+    // MIE_FFB_PROFILE_INDY500,
+    // MIE_FFB_PROFILE_TOURING_CAR,
+    // MIE_FFB_PROFILE_OVER_REV,
+    // MIE_FFB_PROFILE_SUPER_GT,
+    // MIE_FFB_PROFILE_LE_MANS,
+};
+
+static const char *const mie_cmd_ffb_keys[] = {
+    "f355",
+    "18wheeler",
+    // "tokyobus",
+    // "jambo",
+    "rally2",
+    "nascar",
+    "daytona2"
+    // "scud",
+    // "dirtdevils",
+    // "eca",
+    // "indy500",
+    // "touringcar",
+    // "overrev",
+    // "supergt",
+    // "lemans",
+};
+
+static const char *const mie_cmd_ffb_names[] = {
+    "F355 Challenge (2)",
+    "18 Wheeler",
+    // "Tokyo Bus",
+    // "Jambo Safari",
+    "Sega Rally 2",
+    "Nascar",
+    "Daytona 2"
+    // "Scud Race",
+    // "Dirt Devils",
+    // "ECA",
+    // "Indy 500",
+    // "Touring Car",
+    // "Over Rev",
+    // "Super GT",
+    // "Le Mans 24",
+};
+
+#define MIE_CMD_FFB_PROFILE_COUNT \
+    ((uint8_t)(sizeof(mie_cmd_ffb_ids) / sizeof(mie_cmd_ffb_ids[0])))
+
+static const char *const mie_cmd_ffb_speeds[] = {
+    "abrupt",
+    "light",
+    "medium",
+    "high"
+};
+
 static const char *mie_cmd_port_name(mie_port0_mode_t mode) {
     switch(mode) {
     case MIE_PORT0_JVS:
@@ -60,9 +138,23 @@ static mie_state_t *mie_cmd_dev_state(void) {
 }
 
 static int mie_cmd_check_jvs(void) {
-    if(mie_port0_mode() != MIE_PORT0_JVS) {
+    uint64_t start;
+    mie_port0_mode_t mode;
+
+    start = timer_ms_gettime64();
+    mode = mie_port0_mode();
+
+    while(mode == MIE_PORT0_UNKNOWN) {
+        if((timer_ms_gettime64() - start) >= MIE_CMD_READY_WAIT_MS) {
+            break;
+        }
+        thd_sleep(MIE_CMD_READY_POLL_MS);
+        mode = mie_port0_mode();
+    }
+
+    if(mode != MIE_PORT0_JVS) {
         ds_printf("DS_ERROR: Port A is not in JVS mode (%s)\n",
-                  mie_cmd_port_name(mie_port0_mode()));
+                  mie_cmd_port_name(mode));
         return 0;
     }
     return 1;
@@ -148,6 +240,42 @@ static int mie_cmd_input(int argc, char *argv[]) {
     return CMD_OK;
 }
 
+static int mie_cmd_wait_outputs(uint32_t mask) {
+    uint64_t start;
+
+    start = timer_ms_gettime64();
+
+    while(!mie_jvs_set_outputs(mask, true)) {
+        if(mie_port0_mode() != MIE_PORT0_JVS) {
+            return 0;
+        }
+        if((timer_ms_gettime64() - start) >= MIE_CMD_READY_WAIT_MS) {
+            return 0;
+        }
+        thd_sleep(MIE_CMD_READY_POLL_MS);
+    }
+
+    return 1;
+}
+
+static int mie_cmd_wait_output(uint8_t idx, int on) {
+    uint64_t start;
+
+    start = timer_ms_gettime64();
+
+    while(!mie_jvs_set_output(idx, on, true)) {
+        if(mie_port0_mode() != MIE_PORT0_JVS) {
+            return 0;
+        }
+        if((timer_ms_gettime64() - start) >= MIE_CMD_READY_WAIT_MS) {
+            return 0;
+        }
+        thd_sleep(MIE_CMD_READY_POLL_MS);
+    }
+
+    return 1;
+}
+
 static int mie_cmd_output(int argc, char *argv[]) {
     uint32_t mask;
     int idx;
@@ -164,7 +292,7 @@ static int mie_cmd_output(int argc, char *argv[]) {
 
     if(!strcmp(argv[2], "set") && argc > 3) {
         mask = (uint32_t)strtoul(argv[3], NULL, 0);
-        if(!mie_jvs_set_outputs(mask, true)) {
+        if(!mie_cmd_wait_outputs(mask)) {
             ds_printf("DS_ERROR: Failed to set outputs\n");
             return CMD_ERROR;
         }
@@ -174,7 +302,7 @@ static int mie_cmd_output(int argc, char *argv[]) {
     }
 
     if(!strcmp(argv[2], "clear")) {
-        if(!mie_jvs_set_outputs(0, true)) {
+        if(!mie_cmd_wait_outputs(0)) {
             ds_printf("DS_ERROR: Failed to clear outputs\n");
             return CMD_ERROR;
         }
@@ -184,7 +312,11 @@ static int mie_cmd_output(int argc, char *argv[]) {
 
     if(!strcmp(argv[2], "on") && argc > 3) {
         idx = atoi(argv[3]);
-        if(!mie_jvs_set_output((uint8_t)idx, true, true)) {
+        if(idx < 0 || idx >= MIE_JVS_OUTPUT_COUNT) {
+            ds_printf("DS_ERROR: Failed to turn output %d on\n", idx);
+            return CMD_ERROR;
+        }
+        if(!mie_cmd_wait_output((uint8_t)idx, 1)) {
             ds_printf("DS_ERROR: Failed to turn output %d on\n", idx);
             return CMD_ERROR;
         }
@@ -195,7 +327,11 @@ static int mie_cmd_output(int argc, char *argv[]) {
 
     if(!strcmp(argv[2], "off") && argc > 3) {
         idx = atoi(argv[3]);
-        if(!mie_jvs_set_output((uint8_t)idx, false, true)) {
+        if(idx < 0 || idx >= MIE_JVS_OUTPUT_COUNT) {
+            ds_printf("DS_ERROR: Failed to turn output %d off\n", idx);
+            return CMD_ERROR;
+        }
+        if(!mie_cmd_wait_output((uint8_t)idx, 0)) {
             ds_printf("DS_ERROR: Failed to turn output %d off\n", idx);
             return CMD_ERROR;
         }
@@ -547,6 +683,407 @@ static int mie_cmd_dip(int argc, char *argv[]) {
     return CMD_OK;
 }
 
+static int mie_cmd_ffb_parse(const char *text, long min, long max, long *out) {
+    char *end;
+    long value;
+
+    value = strtol(text, &end, 0);
+    if(end == text || *end != '\0' || value < min || value > max) {
+        return 0;
+    }
+    *out = value;
+    return 1;
+}
+
+static int mie_cmd_ffb_profile_index(mie_ffb_profile_t profile) {
+    uint8_t i;
+
+    for(i = 0; i < MIE_CMD_FFB_PROFILE_COUNT; i++) {
+        if(mie_cmd_ffb_ids[i] == profile) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static const char *mie_cmd_ffb_profile_name(mie_ffb_profile_t profile) {
+    int index;
+
+    index = mie_cmd_ffb_profile_index(profile);
+    if(index < 0) {
+        return "unknown";
+    }
+    return mie_cmd_ffb_names[index];
+}
+
+static int mie_cmd_ffb_profile_from_name(const char *text, mie_ffb_profile_t *profile) {
+    uint8_t i;
+    long index;
+
+    for(i = 0; i < MIE_CMD_FFB_PROFILE_COUNT; i++) {
+        if(!strcasecmp(text, mie_cmd_ffb_keys[i])
+                || !strcasecmp(text, mie_cmd_ffb_names[i])) {
+            *profile = mie_cmd_ffb_ids[i];
+            return 1;
+        }
+    }
+
+    if(!mie_cmd_ffb_parse(text, 0, MIE_CMD_FFB_PROFILE_COUNT - 1, &index)) {
+        return 0;
+    }
+    *profile = mie_cmd_ffb_ids[index];
+    return 1;
+}
+
+static const char *mie_cmd_ffb_speed_name(uint8_t speed) {
+    if(speed > MIE_CMD_FFB_SPEED_MAX) {
+        return "unknown";
+    }
+    return mie_cmd_ffb_speeds[speed];
+}
+
+static int mie_cmd_ffb_speed_from_name(const char *text, mie_ffb_spring_t *speed) {
+    uint8_t i;
+    long value;
+
+    for(i = 0; i <= MIE_CMD_FFB_SPEED_MAX; i++) {
+        if(!strcasecmp(text, mie_cmd_ffb_speeds[i])) {
+            *speed = (mie_ffb_spring_t)i;
+            return 1;
+        }
+    }
+
+    if(!mie_cmd_ffb_parse(text, 0, MIE_CMD_FFB_SPEED_MAX, &value)) {
+        return 0;
+    }
+    *speed = (mie_ffb_spring_t)value;
+    return 1;
+}
+
+static int mie_cmd_ffb_is_rally(mie_ffb_profile_t profile) {
+    return profile == MIE_FFB_PROFILE_RALLY2
+        || profile == MIE_FFB_PROFILE_NASCAR;
+}
+
+static void mie_cmd_ffb_print_profiles(void) {
+    uint8_t i;
+
+    ds_printf("DS_INFO: Profiles:");
+    for(i = 0; i < MIE_CMD_FFB_PROFILE_COUNT; i++) {
+        ds_printf(" %s", mie_cmd_ffb_keys[i]);
+    }
+    ds_printf("\n");
+}
+
+static int mie_cmd_ffb_status(void) {
+    const mie_ffb_fx_t *fx;
+    uint8_t reply;
+
+    fx = mie_ffb_fx();
+    reply = mie_ffb_reply();
+
+    ds_printf("DS_INFO: Profile: %s\n", mie_cmd_ffb_profile_name(fx->profile));
+    ds_printf("DS_INFO: Active: %s board: %s test: %s\n",
+              fx->active ? "yes" : "no",
+              fx->board_present ? "yes" : "no",
+              fx->test_mode ? "yes" : "no");
+    ds_printf("DS_INFO: Power: %u spring: %u/%s damper: 0x%02x\n",
+              fx->power_pct, fx->spring_gain,
+              mie_cmd_ffb_speed_name(fx->spring_speed), fx->damper);
+    ds_printf("DS_INFO: Rumble: %u torque: %d cmd: 0x%02x reply: 0x%02x\n",
+              fx->rumble, fx->torque, fx->cmd, reply);
+    return CMD_OK;
+}
+
+static int mie_cmd_ffb_apply_start_fx(const mie_ffb_fx_t *fx) {
+    uint8_t gain;
+    mie_ffb_spring_t speed;
+
+    if(mie_cmd_ffb_is_rally(fx->profile)) {
+        return 1;
+    }
+
+    gain = fx->spring_gain;
+    speed = (mie_ffb_spring_t)fx->spring_speed;
+    if(gain == 0) {
+        gain = MIE_CMD_FFB_GAIN_DEFAULT;
+        speed = MIE_FFB_SPRING_MEDIUM;
+    }
+    if(!mie_ffb_set_spring(gain, speed)) {
+        ds_printf("DS_ERROR: Spring write failed\n");
+        return 0;
+    }
+
+    if(fx->profile == MIE_FFB_PROFILE_DAYTONA2) {
+        return 1;
+    }
+    if(!mie_ffb_set_damper(fx->damper)) {
+        ds_printf("DS_ERROR: Damper write failed\n");
+        return 0;
+    }
+    return 1;
+}
+
+static int mie_cmd_ffb(int argc, char *argv[]) {
+    const mie_ffb_fx_t *fx;
+    mie_ffb_profile_t profile;
+    mie_ffb_spring_t speed;
+    uint8_t reply;
+    long value;
+    int drive_max;
+
+    if(!mie_cmd_check_jvs()) {
+        return CMD_ERROR;
+    }
+
+    if(argc < 3 || !strcmp(argv[2], "status")) {
+        return mie_cmd_ffb_status();
+    }
+
+    fx = mie_ffb_fx();
+
+    if(!strcmp(argv[2], "profile")) {
+        if(argc < 4) {
+            ds_printf("DS_INFO: Profile: %s\n",
+                      mie_cmd_ffb_profile_name(fx->profile));
+            mie_cmd_ffb_print_profiles();
+            return CMD_OK;
+        }
+        if(!mie_cmd_ffb_profile_from_name(argv[3], &profile)) {
+            ds_printf("DS_ERROR: Unknown profile '%s'\n", argv[3]);
+            mie_cmd_ffb_print_profiles();
+            return CMD_ERROR;
+        }
+        if(fx->active && !mie_ffb_stop()) {
+            ds_printf("DS_ERROR: Failed to stop FFB\n");
+            return CMD_ERROR;
+        }
+        if(!mie_ffb_set_profile(profile)) {
+            ds_printf("DS_ERROR: Profile rejected\n");
+            return CMD_ERROR;
+        }
+        ds_printf("DS_OK: Profile set to %s\n",
+                  mie_cmd_ffb_profile_name(profile));
+        ds_printf("DS_INFO: Run 'mie ffb start' to initialize the board\n");
+        return CMD_OK;
+    }
+
+    if(!strcmp(argv[2], "start")) {
+        value = MIE_CMD_FFB_POWER_DEFAULT;
+        if(argc > 3 && !mie_cmd_ffb_parse(argv[3], 0, MIE_CMD_FFB_POWER_MAX, &value)) {
+            ds_printf("DS_ERROR: Power must be 0..%d\n", MIE_CMD_FFB_POWER_MAX);
+            return CMD_ERROR;
+        }
+        if(!mie_ffb_start((uint8_t)value)) {
+            reply = mie_ffb_reply();
+            ds_printf("DS_ERROR: FFB start failed, reply 0x%02x\n", reply);
+            return CMD_ERROR;
+        }
+        fx = mie_ffb_fx();
+        if(!mie_cmd_ffb_apply_start_fx(fx)) {
+            return CMD_ERROR;
+        }
+        ds_printf("DS_OK: FFB started\n");
+        return mie_cmd_ffb_status();
+    }
+
+    if(!strcmp(argv[2], "stop")) {
+        if(!mie_ffb_stop()) {
+            ds_printf("DS_ERROR: FFB stop failed\n");
+            return CMD_ERROR;
+        }
+        ds_printf("DS_OK: FFB stopped\n");
+        return CMD_OK;
+    }
+
+    if(!strcmp(argv[2], "enable")) {
+        if(argc < 4) {
+            ds_printf("Usage: mie ffb enable on|off\n");
+            return CMD_NO_ARG;
+        }
+        if(!strcmp(argv[3], "on") || !strcmp(argv[3], "1")) {
+            if(!mie_ffb_enable(true)) {
+                ds_printf("DS_ERROR: FFB enable failed\n");
+                return CMD_ERROR;
+            }
+            ds_printf("DS_OK: FFB enabled\n");
+            return CMD_OK;
+        }
+        if(!strcmp(argv[3], "off") || !strcmp(argv[3], "0")) {
+            if(!mie_ffb_enable(false)) {
+                ds_printf("DS_ERROR: FFB disable failed\n");
+                return CMD_ERROR;
+            }
+            ds_printf("DS_OK: FFB disabled\n");
+            return CMD_OK;
+        }
+        ds_printf("DS_ERROR: Use on or off\n");
+        return CMD_ERROR;
+    }
+
+    if(!strcmp(argv[2], "power")) {
+        if(argc < 4) {
+            ds_printf("Usage: mie ffb power <0-%d>\n", MIE_CMD_FFB_POWER_MAX);
+            return CMD_NO_ARG;
+        }
+        if(!mie_cmd_ffb_parse(argv[3], 0, MIE_CMD_FFB_POWER_MAX, &value)) {
+            ds_printf("DS_ERROR: Power must be 0..%d\n", MIE_CMD_FFB_POWER_MAX);
+            return CMD_ERROR;
+        }
+        if(!mie_ffb_set_power((uint8_t)value)) {
+            ds_printf("DS_ERROR: Power write failed\n");
+            return CMD_ERROR;
+        }
+        ds_printf("DS_OK: Power set to %u\n", mie_ffb_fx()->power_pct);
+        return CMD_OK;
+    }
+
+    if(!strcmp(argv[2], "spring")) {
+        if(argc < 4) {
+            ds_printf("Usage: mie ffb spring <0-%d> [abrupt|light|medium|high]\n",
+                      MIE_CMD_FFB_GAIN_MAX);
+            return CMD_NO_ARG;
+        }
+        if(mie_cmd_ffb_is_rally(fx->profile)) {
+            ds_printf("DS_ERROR: Spring is not available for this profile\n");
+            return CMD_ERROR;
+        }
+        if(!mie_cmd_ffb_parse(argv[3], 0, MIE_CMD_FFB_GAIN_MAX, &value)) {
+            ds_printf("DS_ERROR: Spring gain must be 0..%d\n", MIE_CMD_FFB_GAIN_MAX);
+            return CMD_ERROR;
+        }
+        speed = (mie_ffb_spring_t)fx->spring_speed;
+        if(argc > 4 && !mie_cmd_ffb_speed_from_name(argv[4], &speed)) {
+            ds_printf("DS_ERROR: Spring speed must be abrupt, light, medium or high\n");
+            return CMD_ERROR;
+        }
+        if(!mie_ffb_set_spring((uint8_t)value, speed)) {
+            ds_printf("DS_ERROR: Spring write failed\n");
+            return CMD_ERROR;
+        }
+        fx = mie_ffb_fx();
+        ds_printf("DS_OK: Spring set to %u/%s\n",
+                  fx->spring_gain, mie_cmd_ffb_speed_name(fx->spring_speed));
+        return CMD_OK;
+    }
+
+    if(!strcmp(argv[2], "damper")) {
+        if(argc < 4) {
+            ds_printf("Usage: mie ffb damper <value> (0x%02x is off)\n",
+                      MIE_CMD_FFB_DAMPER_OFF);
+            return CMD_NO_ARG;
+        }
+        if(mie_cmd_ffb_is_rally(fx->profile)
+                || fx->profile == MIE_FFB_PROFILE_DAYTONA2) {
+            ds_printf("DS_ERROR: Damper is not available for this profile\n");
+            return CMD_ERROR;
+        }
+        if(!mie_cmd_ffb_parse(argv[3], 0, MIE_CMD_FFB_BYTE_MAX, &value)) {
+            ds_printf("DS_ERROR: Damper must be 0..%d or 0x00..0x%02x\n",
+                      MIE_CMD_FFB_BYTE_MAX, MIE_CMD_FFB_BYTE_MAX);
+            return CMD_ERROR;
+        }
+        if(!mie_ffb_set_damper((uint8_t)value)) {
+            ds_printf("DS_ERROR: Damper write failed\n");
+            return CMD_ERROR;
+        }
+        ds_printf("DS_OK: Damper set to 0x%02x\n", mie_ffb_fx()->damper);
+        return CMD_OK;
+    }
+
+    if(!strcmp(argv[2], "rumble")) {
+        if(argc < 4) {
+            ds_printf("Usage: mie ffb rumble <0-%d>\n", MIE_CMD_FFB_RUMBLE_MAX);
+            return CMD_NO_ARG;
+        }
+        if(mie_cmd_ffb_is_rally(fx->profile)) {
+            ds_printf("DS_ERROR: Rumble is not available for this profile\n");
+            return CMD_ERROR;
+        }
+        if(!mie_cmd_ffb_parse(argv[3], 0, MIE_CMD_FFB_RUMBLE_MAX, &value)) {
+            ds_printf("DS_ERROR: Rumble must be 0..%d\n", MIE_CMD_FFB_RUMBLE_MAX);
+            return CMD_ERROR;
+        }
+        if(!mie_ffb_set_rumble((uint8_t)value)) {
+            ds_printf("DS_ERROR: Rumble write failed\n");
+            return CMD_ERROR;
+        }
+        ds_printf("DS_OK: Rumble set to %u\n", mie_ffb_fx()->rumble);
+        return CMD_OK;
+    }
+
+    if(!strcmp(argv[2], "torque")) {
+        if(argc < 4) {
+            ds_printf("Usage: mie ffb torque <-%d..%d>\n",
+                      MIE_CMD_FFB_TORQUE_MAX, MIE_CMD_FFB_TORQUE_MAX);
+            return CMD_NO_ARG;
+        }
+        if(!mie_cmd_ffb_parse(argv[3], -MIE_CMD_FFB_TORQUE_MAX,
+                MIE_CMD_FFB_TORQUE_MAX, &value)) {
+            ds_printf("DS_ERROR: Torque must be -%d..%d\n",
+                      MIE_CMD_FFB_TORQUE_MAX, MIE_CMD_FFB_TORQUE_MAX);
+            return CMD_ERROR;
+        }
+        if(!mie_ffb_set_torque((int8_t)value)) {
+            ds_printf("DS_ERROR: Torque write failed\n");
+            return CMD_ERROR;
+        }
+        ds_printf("DS_OK: Torque set to %d\n", mie_ffb_fx()->torque);
+        return CMD_OK;
+    }
+
+    if(!strcmp(argv[2], "drive")) {
+        if(argc < 4) {
+            ds_printf("Usage: mie ffb drive <steps>\n");
+            return CMD_NO_ARG;
+        }
+        drive_max = mie_cmd_ffb_is_rally(fx->profile)
+            ? MIE_CMD_FFB_RALLY_MAX : MIE_CMD_FFB_DRIVE_MAX;
+        if(!mie_cmd_ffb_parse(argv[3], -drive_max, drive_max, &value)) {
+            ds_printf("DS_ERROR: Drive must be -%d..%d\n", drive_max, drive_max);
+            return CMD_ERROR;
+        }
+        if(!mie_ffb_drive((int8_t)value)) {
+            ds_printf("DS_ERROR: Drive write failed\n");
+            return CMD_ERROR;
+        }
+        ds_printf("DS_OK: Drive set to %ld\n", value);
+        return CMD_OK;
+    }
+
+    if(!strcmp(argv[2], "cmd")) {
+        if(argc < 4) {
+            ds_printf("Usage: mie ffb cmd <byte>\n");
+            return CMD_NO_ARG;
+        }
+        if(!mie_cmd_ffb_parse(argv[3], 0, MIE_CMD_FFB_BYTE_MAX, &value)) {
+            ds_printf("DS_ERROR: Command must be 0..%d or 0x00..0x%02x\n",
+                      MIE_CMD_FFB_BYTE_MAX, MIE_CMD_FFB_BYTE_MAX);
+            return CMD_ERROR;
+        }
+        if(!mie_ffb_command((uint8_t)value)) {
+            ds_printf("DS_ERROR: Command write failed\n");
+            return CMD_ERROR;
+        }
+        reply = mie_ffb_reply();
+        ds_printf("DS_OK: Command 0x%02x sent, reply 0x%02x\n",
+                  (unsigned)value, reply);
+        return CMD_OK;
+    }
+
+    if(!strcmp(argv[2], "reply")) {
+        reply = mie_ffb_reply();
+        ds_printf("DS_INFO: Reply: 0x%02x\n", reply);
+        return CMD_OK;
+    }
+
+    ds_printf("DS_ERROR: Unknown ffb action '%s'\n", argv[2]);
+    ds_printf("Usage: mie ffb status|profile [name]|start [pct]|stop|enable on|off|"
+              "power <pct>|spring <gain> [speed]|damper <val>|rumble <lvl>|"
+              "torque <n>|drive <n>|cmd <byte>|reply\n");
+    return CMD_ERROR;
+}
+
 int main(int argc, char *argv[]) {
 
     if(argc < 2) {
@@ -559,7 +1096,9 @@ int main(int argc, char *argv[]) {
                   " eeprom read [file]|write <file> [--fix-crc]|crc\n"
                   " fw load <file>             Upload Z80 firmware\n"
                   " coin show|read|add <slot> <n>|dec <slot> <n>\n"
-                  " dip                        DIP switches and coin counts\n");
+                  " dip                        DIP switches and coin counts\n"
+                  " ffb status|profile [name]|start [pct]|stop|enable on|off\n"
+                  "     power|spring|damper|rumble|torque|drive|cmd|reply\n");
         return CMD_NO_ARG;
     }
 
@@ -593,6 +1132,10 @@ int main(int argc, char *argv[]) {
 
     if(!strcmp(argv[1], "dip")) {
         return mie_cmd_dip(argc, argv);
+    }
+
+    if(!strcmp(argv[1], "ffb")) {
+        return mie_cmd_ffb(argc, argv);
     }
 
     ds_printf("DS_ERROR: Unknown mie command '%s'\n", argv[1]);
