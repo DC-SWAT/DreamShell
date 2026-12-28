@@ -34,6 +34,7 @@ typedef struct {
 	const char *name;
 	int conf_type;
 	void *pointer;
+	size_t size; /* CONF_STR only */
 } isoldr_conf;
 
 static int conf_parse(isoldr_conf *cfg, const char *filename) {
@@ -86,7 +87,7 @@ static int conf_parse(isoldr_conf *cfg, const char *filename) {
 					break;
 
 				case CONF_STR:
-					strcpy((char *)cfg[i].pointer, trim_spaces(value));
+					snprintf((char *)cfg[i].pointer, cfg[i].size, "%s", trim_spaces(value));
 					break;
 
 				case CONF_ULONG:
@@ -409,15 +410,15 @@ uintptr_t isoldr_apply_preset(isoldr_info_t *isoldr, const char *preset_file) {
 	int naomi_set = 0;
 	uint32_t heap = HEAP_MODE_AUTO, emu_cdda = 0;
 	char title[32] = "";
-	char device[8] = "";
+	char device[sizeof(isoldr->fs_dev) + 1] = "";
 	char memory[12] = "";
 	char heap_memory[12] = "";
-	char bin_file[12] = "";
-	char patch_a[2][10];
-	char patch_v[2][10];
+	char bin_file[32] = "";
+	char patch_a[2][12];
+	char patch_v[2][12];
 
-	memset(patch_a, 0, 2 * 10);
-	memset(patch_v, 0, 2 * 10);
+	memset(patch_a, 0, sizeof(patch_a));
+	memset(patch_v, 0, sizeof(patch_v));
 
 	if(preset_file) {
 		isoldr_conf options[] = {
@@ -430,20 +431,20 @@ uintptr_t isoldr_apply_preset(isoldr_info_t *isoldr, const char *preset_file) {
 			{ "scrhotkey",CONF_INT,   (void *) &scr_hotkey },
 			{ "gpio",     CONF_INT,   (void *) &use_gpio   },
 			{ "region",   CONF_INT,   (void *) &region     },
-			{ "heap",     CONF_STR,   (void *) heap_memory },
-			{ "memory",   CONF_STR,   (void *) memory      },
+			{ "heap",     CONF_STR,   (void *) heap_memory, sizeof(heap_memory) },
+			{ "memory",   CONF_STR,   (void *) memory,      sizeof(memory) },
 			{ "async",    CONF_INT,   (void *) &emu_async  },
 			{ "mode",     CONF_INT,   (void *) &boot_mode  },
 			{ "type",     CONF_INT,   (void *) &bin_type   },
-			{ "file",     CONF_STR,   (void *) bin_file    },
-			{ "title",    CONF_STR,   (void *) title       },
-			{ "device",   CONF_STR,   (void *) device      },
+			{ "file",     CONF_STR,   (void *) bin_file,    sizeof(bin_file) },
+			{ "title",    CONF_STR,   (void *) title,       sizeof(title) },
+			{ "device",   CONF_STR,   (void *) device,      sizeof(device) },
 			{ "fastboot", CONF_INT,   (void *) &fastboot   },
 			{ "naomi",    CONF_INT,   (void *) &naomi_set  },
-			{ "pa1",      CONF_STR,   (void *) patch_a[0]  },
-			{ "pv1",      CONF_STR,   (void *) patch_v[0]  },
-			{ "pa2",      CONF_STR,   (void *) patch_a[1]  },
-			{ "pv2",      CONF_STR,   (void *) patch_v[1]  },
+			{ "pa1",      CONF_STR,   (void *) patch_a[0],  sizeof(patch_a[0]) },
+			{ "pv1",      CONF_STR,   (void *) patch_v[0],  sizeof(patch_v[0]) },
+			{ "pa2",      CONF_STR,   (void *) patch_a[1],  sizeof(patch_a[1]) },
+			{ "pv2",      CONF_STR,   (void *) patch_v[1],  sizeof(patch_v[1]) },
 			{ NULL,       CONF_END,   NULL }
 		};
 		if(conf_parse(options, preset_file) < 0) {
@@ -536,7 +537,7 @@ uintptr_t isoldr_apply_preset(isoldr_info_t *isoldr, const char *preset_file) {
 	}
 
 	if(strlen(device) > 0 && strncmp(device, "auto", 4) != 0) {
-		strncpy(isoldr->fs_dev, device, sizeof(isoldr->fs_dev));
+		memcpy(isoldr->fs_dev, device, sizeof(isoldr->fs_dev));
 	}
 
 	if(strlen(bin_file) > 0) {
