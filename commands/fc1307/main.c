@@ -9,6 +9,7 @@
 
 #include "ds.h"
 #include <dc/g1ata.h>
+#include <dc/g1bus.h>
 
 #define FC1307_ROM_SIZE         0x10000
 #define FC1307_BLOCK_SIZE       512
@@ -65,18 +66,24 @@ static int fc1307_ata_begin(void) {
         return -1;
     }
 
-    if(g1_ata_mutex_lock()) {
-        ds_printf("DS_ERROR: G1 ATA mutex lock failed\n");
+    if(g1bus_lock()) {
+        ds_printf("DS_ERROR: G1 bus lock failed\n");
         return -1;
     }
 
+    g1bus_timing_pio(0x00000222, 0x00000222);
+    g1bus_timing_dma(0x00001001, 0x00001001);
     fc1307_wait_bsydrq();
     g1_ata_select_device(G1_ATA_SLAVE | G1_ATA_LBA_MODE);
     return 0;
 }
 
 static void fc1307_ata_end(void) {
-    g1_ata_mutex_unlock();
+    if(hardware_sys_mode(NULL) == HW_TYPE_RETAIL) {
+        g1_ata_select_device(G1_ATA_MASTER);
+    }
+
+    g1bus_unlock();
 }
 
 static int fc1307_pio_read(uint8_t *buf) {
