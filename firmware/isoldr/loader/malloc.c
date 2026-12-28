@@ -13,7 +13,7 @@ enum malloc_types {
 };
 static int malloc_type = MALLOC_TYPE_INTERNAL;
 
-#ifndef HAVE_LIMIT
+#if !defined(HAVE_LIMIT) && !defined(HAVE_NAOMI_ROM)
 #   define HAVE_KATANA_MEMORY 1
 #endif
 

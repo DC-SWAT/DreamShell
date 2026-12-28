@@ -32,7 +32,7 @@ int main(int argc, char *argv[]) {
 	printf("DreamShell ISO from "DEV_NAME" loader v"VERSION"\n");
 
 	malloc_init(1);
-#ifdef HAVE_NAOMI
+#ifdef HAVE_NAOMI_ROM
 	naomi_cart_stack_setup();
 #endif
 
@@ -45,15 +45,19 @@ int main(int argc, char *argv[]) {
 	timer_ns_enable();
 #endif
 
+#ifdef HAVE_NAOMI_ROM
+	enable_syscalls(0);
+#else
 	int emu_all_sc = is_dreamcast() ? 0 : 1;
 
-	if(IsoInfo->image_type == IMAGE_TYPE_ROM_NAOMI || IsoInfo->syscalls == 0) {
+	if(IsoInfo->syscalls == 0) {
 		if(loader_addr < ISOLDR_DEFAULT_ADDR_LOW
 			|| (malloc_heap_pos() < ISOLDR_DEFAULT_ADDR_LOW)) {
 			emu_all_sc = 1;
 		}
 		enable_syscalls(emu_all_sc);
 	}
+#endif
 
 #ifndef HAVE_LIMIT
 	if(IsoInfo->magic[0] != 'D' || IsoInfo->magic[1] != 'S' || IsoInfo->magic[2] != 'I') {
@@ -107,33 +111,33 @@ int main(int argc, char *argv[]) {
 		fs_enable_dma(FS_DMA_DISABLED);
 	}
 
-#ifdef HAVE_NAOMI
-	if(IsoInfo->image_type == IMAGE_TYPE_ROM_NAOMI) {
-		printf("Loading executable...\n");
+#ifdef HAVE_NAOMI_ROM
+	if(IsoInfo->image_type != IMAGE_TYPE_ROM_NAOMI) {
+		goto error;
+	}
+	printf("Loading executable...\n");
 
-		if(!naomi_load_bin(0)) {
-			goto error;
-		}
+	if(!naomi_load_bin(0)) {
+		goto error;
+	}
 
-		if(!get_naomi()->aw) {
-			naomi_hook_boot_services(NONCACHED_ADDR((uint32)naomi_enter_test),
-				NONCACHED_ADDR((uint32)naomi_enter_game));
-		}
+	if(!get_naomi()->aw) {
+		naomi_hook_boot_services(NONCACHED_ADDR((uint32)naomi_enter_test),
+			NONCACHED_ADDR((uint32)naomi_enter_game));
+	}
 
 # ifdef HAVE_EXPT
-		if(IsoInfo->use_irq) {
-			if(!exception_init(RAM_START_ADDR)) {
-				asic_init();
+	if(IsoInfo->use_irq) {
+		if(!exception_init(RAM_START_ADDR)) {
+			asic_init();
 #  if defined(DEV_TYPE_GD) || defined(DEV_TYPE_IDE)
-				g1_dma_init_irq();
+			g1_dma_init_irq();
 #  endif
-			}
 		}
-# endif
-		naomi_aw_prepare();
 	}
-	else
-#endif
+# endif
+	naomi_aw_prepare();
+#else
 	{
 #ifdef HAVE_BLEEM
 		if(IsoInfo->bleem) {
@@ -186,6 +190,7 @@ int main(int argc, char *argv[]) {
 			}
 		}
 	}
+#endif
 
 #ifdef HAVE_EXPT
 	if(IsoInfo->exec.type == BIN_TYPE_WINCE && IsoInfo->use_irq) {
@@ -195,7 +200,7 @@ int main(int argc, char *argv[]) {
 #endif
 
 #ifdef HAVE_EXT_SYSCALLS
-	if(IsoInfo->syscalls && IsoInfo->image_type != IMAGE_TYPE_ROM_NAOMI) {
+	if(IsoInfo->syscalls) {
 		printf("Loading syscalls...\n");
 		Load_Syscalls();
 	}

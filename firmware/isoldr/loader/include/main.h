@@ -22,7 +22,7 @@
 #include "cdda.h"
 #include "malloc.h"
 #include "sh4_opcode.h"
-#ifdef HAVE_NAOMI
+#ifdef HAVE_NAOMI_ROM
 #include "naomi.h"
 #endif
 

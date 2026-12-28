@@ -10,6 +10,53 @@
 #include <minilzo.h>
 #endif
 
+#ifdef HAVE_NAOMI_ROM
+
+int iso_fd = FILEHND_INVALID;
+
+int InitReader() {
+
+	if(fs_init(IsoInfo->fs_part) < 0) {
+		return 0;
+	}
+
+	iso_fd = open(IsoInfo->image_file, O_RDONLY);
+	if(iso_fd < 0) {
+#ifdef LOG
+		printf("Error %d, can't open:\n%s\n", iso_fd, IsoInfo->image_file);
+#else
+		printf("Error, can't open: \n");
+		printf(IsoInfo->image_file);
+		printf("\n");
+#endif
+		return 0;
+	}
+	return 1;
+}
+
+int ReadSectors(uint8 *buf, int sec, int num, fs_callback_f *cb) {
+
+	size_t offset = (sec - IsoInfo->track_lba[0]) * IsoInfo->sector_size;
+	size_t len = num * IsoInfo->sector_size;
+
+	lseek(iso_fd, offset, SEEK_SET);
+
+#ifdef _FS_ASYNC
+	if(cb != NULL) {
+		if(read_async(iso_fd, buf, len, cb) < 0) {
+			return FAILED;
+		}
+		return PROCESSING;
+	}
+#endif
+	if(read(iso_fd, buf, len) < 0) {
+		return FAILED;
+	}
+	return COMPLETED;
+}
+
+#else
+
 #define MAX_OPEN_TRACKS 3
 int iso_fd = FILEHND_INVALID;
 static int _iso_fd[MAX_OPEN_TRACKS] = {FILEHND_INVALID, FILEHND_INVALID, FILEHND_INVALID};
@@ -651,3 +698,5 @@ static int read_ciso_sectors(uint8 *buff, uint sector, uint cnt) {
 }
 
 #endif /* HAVE_LZO */
+
+#endif /* !HAVE_NAOMI_ROM */

@@ -23,6 +23,7 @@
 #include <sd/spi.h>
 #endif
 
+#ifndef HAVE_NAOMI_ROM
 
 /**
  * Current GD channel state
@@ -1441,18 +1442,14 @@ void gdGdcChangeDisc(int disc_num) {
 #endif
 }
 
-void gdGdcCartRead(gdc_cart_read_params_t *params) {
-#ifdef HAVE_NAOMI
-	naomi_cart_read(params);
-#else
-	(void)params;
-#endif
-}
-
 void gdcDummy(int gd_chn, int *arg2) {
 	LOGFF("%d 0x%08lx 0x%08lx\n", gd_chn, arg2[0], arg2[1]);
 	(void)gd_chn;
 	(void)arg2;
+}
+
+void gdGdcCartRead(gdc_cart_read_params_t *params) {
+	(void)params;
 }
 
 
@@ -1821,3 +1818,96 @@ void gdc_syscall_patch(void) {
 		patch_memory(CACHED_ADDR(SYSCALLS_FW_GDC_ENTRY_ADDR), (uint32)gdc_redir, 0);
 	}
 }
+
+#else
+
+int gdcReqCmd(int cmd, uint32 *param) {
+	(void)cmd;
+	(void)param;
+	return -1;
+}
+
+int gdcGetCmdStat(int gd_chn, uint32 *status) {
+	(void)gd_chn;
+	(void)status;
+	return -1;
+}
+
+void gdcInitSystem(void) {
+}
+
+int gdcGetDrvStat(uint32 *status) {
+	(void)status;
+	return -1;
+}
+
+void gdcG1DmaEnd(uint32 func, uint32 param) {
+	(void)func;
+	(void)param;
+}
+
+int gdcReqDmaTrans(int gd_chn, int *dmabuf) {
+	(void)gd_chn;
+	(void)dmabuf;
+	return -1;
+}
+
+int gdcCheckDmaTrans(int gd_chn, int *size) {
+	(void)gd_chn;
+	(void)size;
+	return -1;
+}
+
+int gdcReadAbort(int gd_chn) {
+	(void)gd_chn;
+	return -1;
+}
+
+void gdcReset(void) {
+}
+
+int gdcChangeDataType(int *param) {
+	(void)param;
+	return -1;
+}
+
+void gdcSetPioCallback(uint32 func, uint32 param) {
+	(void)func;
+	(void)param;
+}
+
+int gdcReqPioTrans(int gd_chn, int *piobuf) {
+	(void)gd_chn;
+	(void)piobuf;
+	return -1;
+}
+
+int gdcCheckPioTrans(int gd_chn, int *size) {
+	(void)gd_chn;
+	(void)size;
+	return -1;
+}
+
+void gdcDummy(int gd_chn, int *arg2) {
+	(void)gd_chn;
+	(void)arg2;
+}
+
+void gdGdcChangeDisc(int disc_num) {
+	(void)disc_num;
+}
+
+void gdGdcCartRead(gdc_cart_read_params_t *params) {
+	naomi_cart_read(params);
+}
+
+void enable_syscalls(int all) {
+
+	(void)all;
+	gdc_syscall_save();
+	gdc_syscall_disable();
+	gdc_syscall_enable();
+	printf("Syscalls emulation: gdc\n");
+}
+
+#endif /* HAVE_NAOMI_ROM */

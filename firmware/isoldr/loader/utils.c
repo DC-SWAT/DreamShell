@@ -90,13 +90,14 @@ void setup_machine(void) {
 	*((vuint32 *)0xa05f6908) = 0x9fffff;
 	*((vuint32 *)0xa05f74a0) = 0x2001;
 
-#ifdef HAVE_NAOMI
+#ifdef HAVE_NAOMI_ROM
 	if(IsoInfo->image_type == IMAGE_TYPE_ROM_NAOMI) {
 		naomi_setup_env();
 	}
 #endif
 }
 
+#ifndef HAVE_NAOMI_ROM
 uint Load_BootBin() {
 	
 	int rv, bsec;
@@ -146,6 +147,7 @@ uint Load_BootBin() {
 
 	return rv == COMPLETED ? 1 : 0;
 }
+#endif
 
 void rom_memcpy(void* dst, void* src, size_t cnt) {
 	irq_disable_scoped();
@@ -161,6 +163,7 @@ void rom_memcpy(void* dst, void* src, size_t cnt) {
 	}
 }
 
+#ifndef HAVE_NAOMI_ROM
 void setup_region() {
 	char region_str[3][6] = {
 		{"00000"},
@@ -253,6 +256,7 @@ uint Load_IPBin(int header_only) {
 	}
 	return 0;
 }
+#endif
 
 static int get_ds_fd() {
 	char *fn = "/DS/DS_CORE.BIN";
@@ -301,7 +305,7 @@ int Load_DS() {
 		sz = read(fd, dst, total(fd));
 		close(fd);
 	}
-	restore_syscalls();
+	dcache_purge_range(CACHED_ADDR(APP_BIN_ADDR), sz);
 	icache_flush_range(CACHED_ADDR(APP_BIN_ADDR), sz);
 	return sz;
 }

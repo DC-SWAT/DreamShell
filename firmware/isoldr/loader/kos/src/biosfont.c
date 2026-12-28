@@ -8,6 +8,10 @@
 #include <main.h>
 #include <dc/biosfont.h>
 
+#ifdef HAVE_NAOMI_ROM
+uint32 bfont_saved_addr = 0xa0100020;
+#endif
+
 /*
 
 This module handles interfacing to the bios font. It supports the standard
