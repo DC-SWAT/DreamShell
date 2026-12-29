@@ -27,6 +27,17 @@ int exception_inside_int(void) {
 }
 #endif
 
+static void aica_clear_regs(uint32 start, uint32 end) {
+	uint32 reg;
+
+	for(reg = start; reg < end; reg += 4) {
+		if(!(reg & 0x1f)) {
+			aica_fifo_wait();
+		}
+		SNDREG32(reg) = 0;
+	}
+}
+
 void aica_halt(void) {
 	int i;
 
@@ -42,6 +53,11 @@ void aica_halt(void) {
 		aica_fifo_wait();
 		CHNREG32(i, 0) = 0x8000;
 	}
+
+	aica_clear_regs(0x2000, 0x2040);
+	aica_clear_regs(0x3400, 0x3c00);
+	aica_clear_regs(0x3000, 0x3300);
+	aica_clear_regs(0x2804, 0x2808);
 }
 
 void setup_machine(void) {
