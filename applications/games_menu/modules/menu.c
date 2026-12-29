@@ -7,8 +7,9 @@
 
 #include "app_menu.h"
 #include <tsunami/inputeventstate.h>
-#include <jpeg/jpeg.h>
-#include <png/png.h>
+#include <kosjpeg.h>
+#include <png.h>
+#include <kospng.h>
 #include <kmg/kmg.h>
 #include <img/SegaPVRImage.h>
 #include <img/decode.h>

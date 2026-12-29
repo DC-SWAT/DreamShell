@@ -67,6 +67,11 @@ ports)
 	test -f "${KOS_SYSROOT}/lib/libz.a"
 	test -f "${KOS_SYSROOT}/lib/libpng.a"
 	test -f "${KOS_SYSROOT}/lib/libjpeg.a"
+	test -f "${KOS_SYSROOT}/lib/libimageload.a"
+	test -f "${KOS_SYSROOT}/include/png.h"
+	test -f "${KOS_SYSROOT}/include/zlib.h"
+	test -f "${KOS_SYSROOT}/include/kospng.h"
+	test -f "${KOS_SYSROOT}/include/kosjpeg.h"
 	;;
 
 release)

@@ -38,7 +38,7 @@ extern "C" {
 #endif
 
 #ifndef _ZLIB_H
-#include "zlib/zlib.h"
+#include "zlib.h"
 #endif
 
 #ifndef _ZLIBIOAPI_H
@@ -46,7 +46,7 @@ extern "C" {
 #endif
 
 #ifdef HAVE_BZIP2
-#include "bzlib/bzlib.h"
+#include "bzlib.h"
 #endif
 
 #define Z_BZIP2ED 12

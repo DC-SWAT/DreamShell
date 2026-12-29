@@ -8,7 +8,7 @@
 #include "img/load.h"
 #include "img/decode.h"
 #include <kmg/kmg.h>
-#include <zlib/zlib.h>
+#include <zlib.h>
 #include <malloc.h>
 
 /* Open the pvr texture and send it to VRAM */

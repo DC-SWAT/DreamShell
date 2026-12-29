@@ -53,7 +53,7 @@
 //#include <sys/mman.h>
 
 #if USE_GZIP
-#include <zlib/zlib.h>
+#include <zlib.h>
 #endif
 #if USE_LZO
 #include <minilzo/minilzo.h>

@@ -12,7 +12,7 @@
 #include <kos/thread.h>
 #include <dc/sound/stream.h>
 #include <dc/sound/sfxmgr.h>
-#include <zlib/zlib.h>
+#include <zlib.h>
 
 #include <sfx.h>
 #include <utils.h>

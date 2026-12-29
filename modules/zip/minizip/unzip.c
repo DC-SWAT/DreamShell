@@ -71,7 +71,7 @@
         #define NOUNCRYPT
 #endif*/
 
-#include "zlib/zlib.h"
+#include "zlib.h"
 #include "unzip.h"
 
 #ifdef STDC

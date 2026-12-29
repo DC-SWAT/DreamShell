@@ -12,8 +12,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include "texture.h"
-#include <png/png.h>
-#include <jpeg/jpeg.h>
+#include <png.h>
+#include <kospng.h>
+#include <kosjpeg.h>
 #include <kmg/kmg.h>
 #include <kos/dbglog.h>
 

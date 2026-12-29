@@ -9,7 +9,7 @@
 
 #include <kos.h>
 #include "minilzo/minilzo.h"
-#include "zlib/zlib.h"
+#include "zlib.h"
 #include "isofs/ciso.h"
 #include "console.h"
 

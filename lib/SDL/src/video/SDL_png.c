@@ -4,7 +4,7 @@
  * This code is free software, available under zlib/libpng license.
  * http://www.libpng.org/pub/png/src/libpng-LICENSE.txt
  */
-#include <png/png.h>
+#include <png.h>
 #include "SDL_video.h"
 #include "SDL_endian.h"
 #include "SDL_pixels_c.h"

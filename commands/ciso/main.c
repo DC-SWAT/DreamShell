@@ -24,8 +24,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <zlib/zlib.h>
-#include <zlib/zconf.h>
+#include <zlib.h>
+#include <zconf.h>
 #include <minilzo/minilzo.h>
 #include <isofs/ciso.h>
 

@@ -4,8 +4,9 @@
 */
 
 #include "ds.h"
-#include <png/png.h>
-#include <jpeg/jpeg.h>
+#include <png.h>
+#include <kospng.h>
+#include <kosjpeg.h>
 #include "img/copy.h"
 #include "img/load.h"
 #include "img/convert.h"

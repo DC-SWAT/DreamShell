@@ -11,7 +11,7 @@
 #include <errno.h>
 #include <utime.h>
 
-#include <zlib/zlib.h>
+#include <zlib.h>
 #include "console.h"
 
 

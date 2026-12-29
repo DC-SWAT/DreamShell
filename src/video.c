@@ -10,7 +10,7 @@
 #include "console.h"
 #include "img/load.h"
 #include <kmg/kmg.h>
-#include <zlib/zlib.h>
+#include <zlib.h>
 #include <dc/sd.h>
 #include <dc/net/w5500_adapter.h>
 

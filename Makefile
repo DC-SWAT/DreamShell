@@ -81,7 +81,7 @@ SDL_LIBS = -lSDL_$(SDL_VER) \
 			-lSDL_gfx_$(SDL_GFX_VER) \
 			-lfreetype_$(FREETYPE_VER)
 
-IMAGE_LIBS = -lkmg -ljpeg -lpng -lz
+IMAGE_LIBS = -limageload -lkmg -ljpeg -lpng -lz
 LUA_LIBS = -llua_$(LUA_VER)
 KLIBS = -lpthread -lkosutils -lstdc++ -lm
 GRAPHICS_LIBS = -ltsunami_$(TSUNAMI_VER) \

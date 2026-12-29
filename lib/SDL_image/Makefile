@@ -4,9 +4,7 @@
 # SWAT
 #
 
-FMT_INCS = -I$(KOS_BASE)/../kos-ports/include/jpeg \
-			-I$(KOS_BASE)/../kos-ports/include/png \
-			-I$(KOS_BASE)/../kos-ports/include/zlib
+FMT_INCS = -I$(KOS_SYSROOT)/include
 
 FMTS = -DLOAD_BMP=1 -DLOAD_PNG=1 -DLOAD_TGA=1 -DLOAD_PNM=1 -DLOAD_GIF=1 \
 		-DLOAD_PCX=1 -DLOAD_JPG=1 -DLOAD_LBM=1 -DLOAD_XCF=1 -DLOAD_XPM=1 \

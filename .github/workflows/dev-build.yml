@@ -67,9 +67,11 @@ jobs:
         if: steps.decide.outputs.should_run != 'true'
         uses: actions/cache/restore@v5
         with:
-          path: /usr/local/dc/kos/kos-ports
-          key: kos-ports-${{ runner.os }}-
-          restore-keys: kos-ports-${{ runner.os }}-
+          path: |
+            /usr/local/dc/kos/kos-ports
+            /usr/local/dc/kos/kos/sysroot
+          key: kos-ports-sysroot-${{ runner.os }}-
+          restore-keys: kos-ports-sysroot-${{ runner.os }}-
           lookup-only: true
 
   build:
@@ -130,21 +132,23 @@ jobs:
           path: /opt/toolchains/dc
           key: dc-toolchain-${{ runner.os }}-${{ hashFiles('sdk/toolchain/Makefile.cfg', 'sdk/toolchain/patches/*.diff') }}
 
+      - name: Prepare KallistiOS tree
+        run: bash .github/scripts/dev-build.sh prepare
+
       - name: Restore kos-ports cache
         id: cache-ports
         uses: actions/cache/restore@v5
         with:
-          path: /usr/local/dc/kos/kos-ports
-          key: kos-ports-${{ runner.os }}-${{ steps.ports.outputs.sha }}-${{ hashFiles('sdk/doc/KallistiOS.txt', 'sdk/toolchain/Makefile.cfg') }}
+          path: |
+            /usr/local/dc/kos/kos-ports
+            /usr/local/dc/kos/kos/sysroot
+          key: kos-ports-sysroot-${{ runner.os }}-${{ steps.ports.outputs.sha }}-${{ hashFiles('sdk/doc/KallistiOS.txt', 'sdk/toolchain/Makefile.cfg') }}
 
       - name: Clone kos-ports
         if: steps.cache-ports.outputs.cache-hit != 'true'
         run: |
           git clone --depth 1 --filter=blob:none \
             https://github.com/KallistiOS/kos-ports.git /usr/local/dc/kos/kos-ports
-
-      - name: Prepare KallistiOS tree
-        run: bash .github/scripts/dev-build.sh prepare
 
       - name: Build toolchain
         if: steps.cache-toolchain.outputs.cache-hit != 'true'
@@ -170,8 +174,10 @@ jobs:
         if: steps.cache-ports.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
-          path: /usr/local/dc/kos/kos-ports
-          key: kos-ports-${{ runner.os }}-${{ steps.ports.outputs.sha }}-${{ hashFiles('sdk/doc/KallistiOS.txt', 'sdk/toolchain/Makefile.cfg') }}
+          path: |
+            /usr/local/dc/kos/kos-ports
+            /usr/local/dc/kos/kos/sysroot
+          key: kos-ports-sysroot-${{ runner.os }}-${{ steps.ports.outputs.sha }}-${{ hashFiles('sdk/doc/KallistiOS.txt', 'sdk/toolchain/Makefile.cfg') }}
 
       - name: Build DreamShell release
         run: bash .github/scripts/dev-build.sh release

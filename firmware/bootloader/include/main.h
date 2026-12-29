@@ -7,7 +7,7 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <kmg/kmg.h>
-#include <zlib/zlib.h>
+#include <zlib.h>
 
 /* spiral.c */
 int spiral_init();
