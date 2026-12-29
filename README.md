@@ -51,7 +51,7 @@ cd utils/kos-chain && make
 ```console
 cd /usr/local/dc/kos/kos
 source ./environ.sh
-make && cd ../kos-ports && ./utils/build-all.sh
+make && cd ../kos-ports && make
 cd ${KOS_BASE}/ds/sdk/bin/src && make && make install
 cd ${KOS_BASE}/ds
 ln -nsf `which tolua` sdk/bin/tolua

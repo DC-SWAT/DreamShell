@@ -60,10 +60,13 @@ kos)
 ports)
 	load_kos_env
 	log "Build kos-ports"
-	(cd "${KOS_PORTS}" && ./utils/build-all.sh) || true
-	test -f "${KOS_PORTS}/lib/libz.a"
-	test -f "${KOS_PORTS}/lib/libpng.a"
-	test -f "${KOS_PORTS}/lib/libjpeg.a"
+	if [[ ! -f "${KOS_SYSROOT}/lib/libz.a" ]]; then
+		make -C "${KOS_PORTS}" distclean || true
+	fi
+	(cd "${KOS_PORTS}" && make) || true
+	test -f "${KOS_SYSROOT}/lib/libz.a"
+	test -f "${KOS_SYSROOT}/lib/libpng.a"
+	test -f "${KOS_SYSROOT}/lib/libjpeg.a"
 	;;
 
 release)
