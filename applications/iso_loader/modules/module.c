@@ -91,6 +91,7 @@ static struct {
 	GUI_Widget *cdda_mode_dst[3];
 	GUI_Widget *cdda_mode_pos[2];
 	GUI_Widget *cdda_mode_ch[2];
+	GUI_Widget *cdda_shift;
 	GUI_Widget *irq;
 	GUI_Widget *low;
 	GUI_Widget *heap[20];
@@ -1275,6 +1276,9 @@ uint32 getModeCDDA() {
 	} else {
 		mode |= CDDA_MODE_CH_ADAPT;
 	}
+	if(self.cdda_shift && GUI_WidgetGetState(self.cdda_shift)) {
+		mode |= CDDA_MODE_BUF_SHIFT;
+	}
 	return mode;
 }
 
@@ -1283,6 +1287,9 @@ void setModeCDDA(uint32 mode) {
 	if(!mode) {
 		GUI_WidgetSetState(self.cdda, 0);
 		isoLoader_toggleCDDA(self.cdda);
+		if(self.cdda_shift) {
+			GUI_WidgetSetState(self.cdda_shift, 0);
+		}
 		return;
 	}
 
@@ -1321,6 +1328,9 @@ void setModeCDDA(uint32 mode) {
 			default:
 				break;
 		}
+		if(self.cdda_shift) {
+			GUI_WidgetSetState(self.cdda_shift, 0);
+		}
 		return;
 	}
 
@@ -1348,6 +1358,10 @@ void setModeCDDA(uint32 mode) {
 		isoLoader_toggleCDDA_Chan(self.cdda_mode_ch[0]);
 	} else {
 		isoLoader_toggleCDDA_Chan(self.cdda_mode_ch[1]);
+	}
+
+	if(self.cdda_shift) {
+		GUI_WidgetSetState(self.cdda_shift, (mode & CDDA_MODE_BUF_SHIFT) ? 1 : 0);
 	}
 }
 
@@ -2637,6 +2651,8 @@ void isoLoader_Init(App_t *app) {
 		for(int i = 0; i < (sizeof(self.cdda_mode_ch) >> 2); i++) {
 			self.cdda_mode_ch[i] = GUI_ContainerGetChild(w, i + 1);
 		}
+
+		self.cdda_shift = APP_GET_WIDGET("cdda-shift-checkbox");
 
 		w = APP_GET_WIDGET("os-panel");
 

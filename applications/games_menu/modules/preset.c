@@ -91,6 +91,7 @@ static struct
 	OptionGroup *cdda_destination_option;
 	OptionGroup *cdda_position_option;
 	OptionGroup *cdda_channel_option;
+	CheckBox *cdda_shift_option;
 
 	TextBox *patch_address1_option;
 	TextBox *patch_value1_option;
@@ -347,6 +348,15 @@ void OnGetObjectsCurrentViewEvent(uint loop_index, int id, Drawable *drawable, u
 		case CDDA_CHANNEL_CONTROL_ID:
 		{
 			menu_data.preset->emu_cdda |= TSU_OptionGroupGetKeySelected((OptionGroup *)drawable);
+		}
+		break;
+
+		case CDDA_SHIFT_CONTROL_ID:
+		{
+			if (TSU_CheckBoxGetValue((CheckBox *)drawable))
+			{
+				menu_data.preset->emu_cdda |= CDDA_MODE_BUF_SHIFT;
+			}
 		}
 		break;
 
@@ -817,7 +827,7 @@ void CreateGeneralView(Form *form_ptr)
 
 void CreateCDDAView(Form *form_ptr)
 {
-	TSU_FormSetAttributes(form_ptr, 4, 3, 100, 42);
+	TSU_FormSetAttributes(form_ptr, 4, 4, 100, 42);
 
 	Font* form_font = TSU_FormGetTitleFont(form_ptr);
 	TSU_FormSetColumnSize(form_ptr, 1, 110);
@@ -978,6 +988,26 @@ void CreateCDDAView(Form *form_ptr)
 		}
 
 		cdda_channel_label = NULL;
+	}
+
+	{
+		Label *cdda_shift_label = TSU_LabelCreate(form_font, "Shift:", self.body_letter_size, false, false, false);
+		TSU_DrawableSetReadOnly((Drawable*)cdda_shift_label, true);
+		TSU_FormAddBodyLabel(form_ptr, cdda_shift_label, 1, 4);
+
+		self.cdda_shift_option = TSU_CheckBoxCreate(form_font, (uint)self.body_letter_size, 50, self.body_height_size, &menu_data.control_body_color);
+		TSU_DrawableSetId((Drawable *)self.cdda_shift_option, CDDA_SHIFT_CONTROL_ID);
+
+		TSU_FormAddBodyCheckBox(form_ptr, self.cdda_shift_option, 2, 4);
+		TSU_DrawableEventSetClick((Drawable *)self.cdda_shift_option, &CDDAShiftOptionClick);
+		TSU_DrawableEventSetOnMouseOver((Drawable *)self.cdda_shift_option, PresetMenu_OnMouseOverEvent);
+
+		if (menu_data.preset->emu_cdda & CDDA_MODE_BUF_SHIFT)
+		{
+			TSU_CheckBoxSetOn(self.cdda_shift_option);
+		}
+
+		cdda_shift_label = NULL;
 	}
 }
 
@@ -1784,6 +1814,11 @@ void CDDAOptionClick(Drawable *drawable)
 	CDDAInputEvent(0, KeySelect);
 }
 
+void CDDAShiftOptionClick(Drawable *drawable)
+{
+	CDDAShiftInputEvent(0, KeySelect);
+}
+
 void IRQOptionClick(Drawable *drawable)
 {
 	IRQInputEvent(0, KeySelect);
@@ -2213,6 +2248,11 @@ void ByPassInputEvent(int type, int key)
 void CDDAInputEvent(int type, int key)
 {
 	TSU_CheckBoxInputEvent(self.cdda_option, type, key);
+}
+
+void CDDAShiftInputEvent(int type, int key)
+{
+	TSU_CheckBoxInputEvent(self.cdda_shift_option, type, key);
 }
 
 void IRQInputEvent(int type, int key)

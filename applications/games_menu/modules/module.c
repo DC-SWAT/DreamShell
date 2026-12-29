@@ -1546,6 +1546,12 @@ static void GamesApp_ControlInputEvent(int type, int key, int state_app)
 			break;
 		}
 
+		case SA_CONTROL + CDDA_SHIFT_CONTROL_ID:
+		{
+			CDDAShiftInputEvent(type, key);
+			break;
+		}
+
 		case SA_CONTROL + PATCH_ADDRESS1_CONTROL_ID: //PATCH ADDRESS 1
 		{
 			PatchAddress1InputEvent(type, key);

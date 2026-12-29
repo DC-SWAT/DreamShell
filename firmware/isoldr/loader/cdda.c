@@ -231,6 +231,21 @@ static uint32 cdda_buffer_tm(uint32 size) {
 	return count - CDDA_BUFFER_TM_OFFSET;
 }
 
+static void cdda_setup_aica_addrs(void) {
+	const uint32 ram_size = is_dreamcast() ? 0x200000 : 0x800000;
+	uint32 base = ram_size - cdda->size;
+
+	if(IsoInfo->emu_cdda & CDDA_MODE_BUF_SHIFT) {
+		base -= 0x30000;
+	}
+
+	base += AICA_MEMORY_START;
+	cdda->aica_left[0] = base;
+	cdda->aica_left[1] = base + (cdda->size >> 2);
+	cdda->aica_right[0] = base + (cdda->size >> 1);
+	cdda->aica_right[1] = cdda->aica_right[0] + (cdda->size >> 2);
+}
+
 static void setup_pcm_buffer(void) {
 	const int naomi = !is_dreamcast();
 
@@ -296,14 +311,7 @@ static void setup_pcm_buffer(void) {
 		cdda->buff[PCM_DMA_BUFF] = NULL;
 	}
 
-	/* Setup buffer at end of sound memory */
-	const uint32 aica_memory_end = is_dreamcast() ?
-		AICA_MEMORY_END : AICA_MEMORY_8MB_END;
-	cdda->aica_left[0] = aica_memory_end - cdda->size;
-	cdda->aica_left[1] = cdda->aica_left[0] + (cdda->size >> 2);
-
-	cdda->aica_right[0] = aica_memory_end - (cdda->size >> 1);
-	cdda->aica_right[1] = cdda->aica_right[0] + (cdda->size >> 2);
+	cdda_setup_aica_addrs();
 
 	/* Setup end position for sound buffer */
 	if(cdda->aica_format == AICA_SM_ADPCM_LS) {
@@ -383,9 +391,7 @@ static void aica_stop_clean_cdda() {
 static void aica_setup_cdda(int clean) {
 
 	uint32 val;
-	const uint32 aica_memory_end = is_dreamcast() ?
-		AICA_MEMORY_END_ARM : AICA_MEMORY_8MB_END_ARM;
-	const uint32 smp_ptr = aica_memory_end - cdda->size;
+	const uint32 smp_ptr = cdda->aica_left[0] - AICA_MEMORY_START;
 	const int smp_size = cdda->size >> 1;
 
 	/* Stop AICA channels */

@@ -530,6 +530,11 @@
 											<label align="left" color="#000000" font="arial" height="20" text="Adaptive" x="22" />
 										</input>
 									</panel>
+									<panel width="100%" height="25">
+										<input height="25" name="cdda-shift-checkbox" type="checkbox" width="100%">
+											<label align="left" color="#000000" font="arial" height="20" text="Shift buffer" x="9%" />
+										</input>
+									</panel>
 								</panel>
 							</panel>
 						</panel>

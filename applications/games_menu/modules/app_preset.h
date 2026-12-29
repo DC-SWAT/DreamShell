@@ -50,6 +50,7 @@ void DMAOptionClick(Drawable *drawable);
 void AsyncOptionClick(Drawable *drawable);
 void ByPassOptionClick(Drawable *drawable);
 void CDDAOptionClick(Drawable *drawable);
+void CDDAShiftOptionClick(Drawable *drawable);
 void IRQOptionClick(Drawable *drawable);
 void DefaultPresetOptionClick(Drawable *drawable);
 void OSOptionClick(Drawable *drawable);
@@ -101,6 +102,7 @@ void DMAInputEvent(int type, int key);
 void AsyncInputEvent(int type, int key);
 void ByPassInputEvent(int type, int key);
 void CDDAInputEvent(int type, int key);
+void CDDAShiftInputEvent(int type, int key);
 void IRQInputEvent(int type, int key);
 void OSInputEvent(int type, int key);
 
