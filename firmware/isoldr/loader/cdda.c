@@ -723,7 +723,7 @@ static void aica_pcm16_split_sq(uint32 data, uint32 aica_left, uint32 aica_right
 
 		/* Fill SQ0 */
 		for(i = 0; i < 16; i += 2) {
-			masked_left[i / 2] = (s[i * 2] << 16) | s[(i + 1) * 2];
+			masked_left[i / 2] = s[i * 2] | (s[(i + 1) * 2] << 16);
 		}
 
 		/* Write-back SQ0 */
@@ -731,7 +731,7 @@ static void aica_pcm16_split_sq(uint32 data, uint32 aica_left, uint32 aica_right
 
 		/* Fill SQ1 */
 		for(i = 16; i < 32; i += 2) {
-			masked_left[i / 2] = (s[i * 2] << 16) | s[(i + 1) * 2];
+			masked_left[i / 2] = s[i * 2] | (s[(i + 1) * 2] << 16);
 		}
 
 		/* Write-back SQ1 */
@@ -740,7 +740,7 @@ static void aica_pcm16_split_sq(uint32 data, uint32 aica_left, uint32 aica_right
 
 		/* Fill SQ0 */
 		for(i = 0; i < 16; i += 2) {
-			masked_right[i / 2] = (s[(i * 2) + 1] << 16) | s[((i + 1) * 2) + 1];
+			masked_right[i / 2] = s[(i * 2) + 1] | (s[((i + 1) * 2) + 1] << 16);
 		}
 
 		/* Write-back SQ0 */
@@ -748,7 +748,7 @@ static void aica_pcm16_split_sq(uint32 data, uint32 aica_left, uint32 aica_right
 
 		/* Fill SQ1 */
 		for(i = 16; i < 32; i += 2) {
-			masked_right[i / 2] = (s[(i * 2) + 1] << 16) | s[((i + 1) * 2) + 1];
+			masked_right[i / 2] = s[(i * 2) + 1] | (s[((i + 1) * 2) + 1] << 16);
 		}
 
 		/* Write-back SQ1 */

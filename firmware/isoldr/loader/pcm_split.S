@@ -42,11 +42,11 @@ _pcm16_split:
 	mov.l @r4+, r1
 	mov.l @r4+, r2
 	swap.w r1, r11
-	mov r2, r12
-	xtrct r11, r12
-	swap.w r2, r11
+	mov r1, r12
+	xtrct r2, r11
+	swap.w r2, r2
 	bt/s .pcm16_store_alloc
-	xtrct r1, r11
+	xtrct r2, r12
 .pcm16_store:
 	mov.l r11, @(r0,r5)
 	mov.l r12, @(r0,r6)
